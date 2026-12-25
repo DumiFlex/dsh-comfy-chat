@@ -19,6 +19,7 @@ let view: SessionView
 let revision = 0
 let shelf: ShelfImage[] = []
 const visited: string[] = []
+let detail: any
 const sent: { path: string; body: any }[] = []
 const show = (next: Partial<SessionView>): void => { view = { revision: ++revision, groups: [], sources: [], picks: [], editing: 'description', ...next } }
 globalThis.fetch = (async (address: string, init?: RequestInit) => {
@@ -29,6 +30,8 @@ globalThis.fetch = (async (address: string, init?: RequestInit) => {
   if (path === 'connection') answer = { ok: true, version: '0.50.0', device: 'Test GPU', workflows: 1 }
   if (path === 'shelf') answer = { revision: ++revision, images: shelf }
   if (path === 'discard') answer = { kept: 1 }
+  if (path === 'workflow') answer = detail
+  if (path === 'configure') answer = { ...detail, setup: sent.at(-1)!.body.setup }
   return { ok: true, json: async () => answer }
 }) as unknown as typeof fetch
 
@@ -221,4 +224,26 @@ test('library: by day, searched, opened, and deleted only after a second questio
 test('unloading the plugin removes its styles', () => {
   for (const dispose of disposers) dispose()
   assert.equal(document.querySelectorAll('style[data-plugin]').length, 0)
+})
+
+test('settings: a workflow keeps how its model likes to be asked, and the words every image gets', async () => {
+  detail = { id: 'comfyui:qwen.json', name: 'qwen', source: 'comfyui', kind: 'generate', style: 'tags', found: { prompt: '2.text', negative: '3.text', options: [] }, setup: {}, spots: [], outputs: [], models: undefined }
+  await render('plugins.bundle.config')
+  const labelled = (label: string): any => document.getElementById([...container.querySelectorAll('label')].find((one) => one.textContent === label)?.htmlFor ?? '')
+  const choose = async (element: any, value: string): Promise<void> => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value')!.set!.call(element, value)
+      element.dispatchEvent(new window.Event(element.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+      if (element.tagName !== 'SELECT') element.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true }))
+    })
+    await settle()
+  }
+  await choose(labelled('Choose a workflow'), 'comfyui:qwen.json')
+  assert.equal(labelled('Prompt style').options[0].textContent, 'Automatic: Tags')
+  await choose(labelled('Prompt style'), 'sentences')
+  assert.deepEqual(sent.at(-1), { path: 'configure', body: { id: 'comfyui:qwen.json', setup: { style: 'sentences' } } })
+  await choose(labelled('Start of every prompt'), 'masterpiece')
+  assert.equal(sent.at(-1)!.body.setup.start, 'masterpiece')
+  await choose(labelled('Always avoid'), 'worst quality')
+  assert.equal(sent.at(-1)!.body.setup.avoid, 'worst quality')
 })

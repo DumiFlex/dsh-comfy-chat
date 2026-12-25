@@ -15,7 +15,7 @@ import { handle, hostAllowed } from '../src/host/routes.ts'
 import { Studio, without } from '../src/host/studio.ts'
 import { makeTools, readSource } from '../src/host/tools.ts'
 import { ROUTE, type SessionView } from '../src/wire.ts'
-import { starter } from '../src/host/workflow.ts'
+import { looksTagged, starter, styleOf } from '../src/host/workflow.ts'
 import { fakeComfy, objectInfo, png, type FakeComfy } from './fake-comfy.ts'
 
 let fake: FakeComfy
@@ -381,4 +381,47 @@ test('every chat has a file of its own, and the single file of the first version
   assert.deepEqual(shelf().map(({ prompt, made }) => [prompt, made === undefined]), [['a fox', false], ['a bear', true]])
   assert.deepEqual((await readdir(join(dir, 'images'))).sort(), ['before.json', 's.json'])
   assert.deepEqual([await there(join(dir, 'images.json')), await there(join(dir, 'images.json.old'))], [false, true])
+})
+
+test('prompt style: tags for models trained on tags, sentences for the ones that read text, nothing when unsure', () => {
+  for (const file of ['Illustrious\\wai_v14.safetensors', 'noobaiXL.safetensors', 'ponyDiffusionV6XL.safetensors', 'animagine-xl-4.0.safetensors']) assert.equal(styleOf(file), 'tags', file)
+  for (const file of ['flux3-image-klein.safetensors', 'qwen_image_2512.safetensors', 'z_image_turbo.safetensors']) assert.equal(styleOf(file), 'sentences', file)
+  for (const file of ['photo.safetensors', 'company_product.safetensors', undefined]) assert.equal(styleOf(file), undefined, String(file))
+  assert.equal(looksTagged('1girl, red hair, smile, city street, night'), true)
+  assert.equal(looksTagged('A fox stands in fresh snow at dawn, looking at the camera, with soft light behind it.'), false)
+})
+
+test('usual start and usual negative go into every image, once, and next to what was asked for', async () => {
+  await library.configure('built-in', { start: ' masterpiece, best quality, ', avoid: 'worst quality' })
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1 })
+  const text = (node: string) => fake.jobs.at(-1)!.workflow[node]!.inputs.text
+  assert.deepEqual([text('2'), text('3')], ['masterpiece, best quality, a fox', 'worst quality'])
+  assert.equal(images()[0]!.prompt, 'a fox')
+  await studio.generate('s', 'c1', { prompt: 'Masterpiece, best quality, a cat', negative: 'dogs', count: 1 })
+  assert.deepEqual([text('2'), text('3')], ['Masterpiece, best quality, a cat', 'worst quality, dogs'])
+})
+
+test('tools: notes and prompt style reach the model before the first image, once, and again after a change', async () => {
+  const make = async (prompt: string, more = {}) => (await tool('comfy_generate').execute({ prompt, count: 1, ...more }, exec()) as { text: string }).text
+  await library.configure('built-in', { notes: 'Good for faces.', style: 'tags', start: 'masterpiece' })
+  const first = await make('A fox stands in the snow at dawn.')
+  assert.match(first, /Nothing has started yet[^]*comma-separated tags[^]*"masterpiece"[^]*Good for faces\.[^]*Call comfy_generate again/)
+  assert.equal(fake.jobs.length, 0)
+  assert.match(await make('fox, snow, dawn'), /Started image 1/)
+  await library.configure('built-in', { notes: 'Only landscapes.' })
+  assert.match(await make('fox, snow, dawn'), /Only landscapes/)
+  await library.configure('built-in', { style: 'tags' })
+  assert.match(await make('fox, snow, dawn, wide shot'), /Started/, 'a prompt that already fits is not held up')
+  await library.configure('built-in', { notes: 'Read in the list.' })
+  assert.match((await tool('comfy_workflows').execute({ workflow: 'built-in' }, exec()) as { text: string }).text, /Read in the list/)
+  assert.match(await make('A fox stands in the snow.'), /Started/)
+})
+
+test('several different pictures come from one request, each with its own prompt', async () => {
+  const made = await tool('comfy_generate').execute({ prompts: ['a fox', 'a cat', 'an owl'] }, exec()) as { text: string }
+  assert.match(made.text, /Started images 1 to 3/)
+  assert.deepEqual(fake.jobs.map(({ workflow }) => workflow['2']!.inputs.text), ['a fox', 'a cat', 'an owl'])
+  assert.deepEqual(images().map(({ prompt }) => prompt), ['a fox', 'a cat', 'an owl'])
+  assert.equal(studio.view('s').groups.length, 1)
+  await assert.rejects(tool('comfy_generate').execute({ prompts: ['a', 'b', 'c'], count: 6 }, exec()), /At most 16 images/)
 })

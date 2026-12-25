@@ -21,7 +21,7 @@ Bitten Sie im Chat um ein Bild: *„vier Versionen von einem Fuchs im Schnee, Br
 
 - **Die Bilder erscheinen unter der Antwort** und entstehen dort, während ComfyUI arbeitet. Der Chat ist in der Zwischenzeit frei. Klicken Sie auf ein Bild, das noch entsteht, um nur dieses abzubrechen.
 - **Klicken Sie auf Bilder, um sie auszuwählen.** Eine Leiste über dem Nachrichtenfeld bietet dann **Hochskalieren**, **Varianten** und **Bearbeiten** an. Das läuft direkt in ComfyUI, ohne auf das Chat-Modell zu warten oder seine Token zu verbrauchen.
-- **Oder sagen Sie es einfach:** *„mach 2 und 3 größer“*, *„dieses, aber bei Nacht“*. Das Chat-Modell kennt die Nummern und Ihre Auswahl.
+- **Oder sagen Sie es einfach:** *„mach 2 und 3 größer“*, *„dieses, aber bei Nacht“*. Das Chat-Modell kennt die Nummern und Ihre Auswahl. Auch mehrere verschiedene Bilder gehen auf einmal: *„ein Fuchs, eine Katze und eine Eule, je ein Bild“*.
 - **Bearbeiten** öffnet das Bild neben dem Chat. Beschreiben Sie die Änderung für das ganze Bild, oder malen Sie über einen Bereich: Alles außerhalb Ihrer Markierung bleibt genau, wie es war. Sie können zu jeder Version zurückkehren.
 - **Ihre eigenen Bilder gehen auch.** Hängen Sie eines an und sagen Sie, was damit geschehen soll.
 - **Bilder** in der linken Seitenleiste zeigt die fertigen Bilder aus allen Ihren Chats, Tag für Tag. Sie können sie durchsuchen, zu ihrem Chat zurückgehen, sie herunterladen oder löschen. Beim Löschen verschwinden auch die Dateien, deshalb muss ComfyUI dafür auf demselben Computer wie DSH laufen.
@@ -32,7 +32,7 @@ Das Chat-Modell sieht die Bilder nur, wenn Sie es darum bitten, weil jedes etwas
 
 Ohne Einrichtung verwendet das Plugin den ersten Checkpoint, den ComfyUI hat. Für bessere Ergebnisse wählen Sie eigene Workflows für neue Bilder, zum Bearbeiten, zum Hochskalieren und für Varianten. In ComfyUI gespeicherte Workflows erscheinen von selbst in der Liste, auch solche mit Subgraphen, und Sie können Workflow-Dateien importieren.
 
-Das Plugin findet Prompt, negativen Prompt, Größe, Seed und Ausgangsbild selbst. Ein Prompt, der Wildcards ausfüllt, funktioniert auch: Bitten Sie darum, den Workflow mit seinem eigenen Prompt auszuführen. Unter **Workflow einrichten** können Sie das korrigieren, festlegen, welche anderen Werte das Chat-Modell ändern darf (normalerweise Schritte und Guidance), und ihm einen Hinweis hinterlassen, etwa „gut für Porträts, kurze Prompts schreiben“.
+Das Plugin findet Prompt, negativen Prompt, Größe, Seed und Ausgangsbild selbst. Ein Prompt, der Wildcards ausfüllt, funktioniert auch: Bitten Sie darum, den Workflow mit seinem eigenen Prompt auszuführen. Unter **Workflow einrichten** können Sie das korrigieren, festlegen, welche anderen Werte das Chat-Modell ändern darf (normalerweise Schritte und Guidance), und ihm einen Hinweis hinterlassen, etwa „gut für Porträts, kurze Prompts schreiben“. Dort legen Sie auch fest, ob sein Modell Tags oder Sätze braucht und mit welchen Wörtern jedes Bild beginnt oder was es vermeidet. Das Chat-Modell liest all das, bevor es den ersten Prompt schreibt.
 
 **Mehrere Modelle für einen Workflow:** Haken Sie unter **Workflow einrichten** die passenden an, wählen Sie das übliche, und ergänzen Sie eine Notiz wie „Anime“. Bitten Sie dann um *„das Anime-Modell“* oder *„dasselbe mit jedem Modell“*, um sie nebeneinander zu sehen. Das Chat-Modell kann nur angehakte Modelle verwenden, weil ein Modell einer anderen Familie im selben Workflow scheitert.
 

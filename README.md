@@ -21,7 +21,7 @@ Ask for a picture in the chat: *"four versions of a fox in the snow, wide format
 
 - **The images appear under the reply** and take shape while ComfyUI works. The chat is free in the meantime. Click one that is still being made to cancel only that one.
 - **Click images to pick them.** A bar on top of the message box then offers **Upscale**, **Variations** and **Edit**. These run directly in ComfyUI, without waiting for the chat model or using its tokens.
-- **Or just say it:** *"make 2 and 3 bigger"*, *"this one, but at night"*. The chat model knows the numbers and what you picked.
+- **Or just say it:** *"make 2 and 3 bigger"*, *"this one, but at night"*. The chat model knows the numbers and what you picked. Several different pictures work in one go too: *"a fox, a cat and an owl, one picture each"*.
 - **Edit** opens the image beside the chat. Describe the change for the whole picture, or paint over an area: everything outside your mark stays exactly as it was. All versions stay available to go back to.
 - **Your own pictures work too.** Attach one and say what should happen to it.
 - **Images** in the left sidebar shows the finished images of all your chats, day by day. Search them, go back to their chat, download them, or delete them. Deleting removes the files too, so it needs ComfyUI on the same computer as DSH.
@@ -32,7 +32,7 @@ The chat model does not see the images unless you ask it to look, because each o
 
 Without any setup the plugin uses the first checkpoint ComfyUI has. For better results, choose one of your own workflows for new images, editing, upscaling and variations. Workflows saved in ComfyUI are listed by themselves, subgraphs included, and you can import workflow files.
 
-The plugin finds the prompt, negative prompt, size, seed and source picture by itself. A prompt that fills in wildcards works too: ask to run the workflow with its own prompt. Under **Set up a workflow** you can correct that, choose which other values the chat model may change (steps and guidance by default), and leave it a note, such as "good for portraits, write short prompts".
+The plugin finds the prompt, negative prompt, size, seed and source picture by itself. A prompt that fills in wildcards works too: ask to run the workflow with its own prompt. Under **Set up a workflow** you can correct that, choose which other values the chat model may change (steps and guidance by default), and leave it a note, such as "good for portraits, write short prompts". There you can also set whether its model wants tags or sentences, and which words every image starts with or avoids. The chat model reads all of this before it writes the first prompt.
 
 **Several models for one workflow:** tick the ones that fit it under **Set up a workflow**, choose the usual one, and add a note such as "anime". Then ask for *"the anime model"*, or *"the same with each model"* to see them side by side. The chat model can only use models you ticked, because a model of another family fails in the same workflow.
 
