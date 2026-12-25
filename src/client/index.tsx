@@ -7,6 +7,7 @@ import { ID, TURN_KEY } from '../wire.ts'
 import { Gallery, type GalleryProps } from './gallery.tsx'
 import { Icon } from './icons.tsx'
 import { dictionaries, translator, type Key, type Translate } from './locales.ts'
+import { mascots } from './mascots.ts'
 import { ImagePanel } from './panel.tsx'
 import { SettingsPage, type Form } from './settings.tsx'
 import { Shelf } from './shelf.tsx'
@@ -20,11 +21,16 @@ const SPACE = 'comfyChat'
 const ADDRESS = `dsh-resource://${ID}`
 
 /** What is used of DSH's browser services. The full types change between versions. */
-interface Host {
+export interface Host {
   effect(run: () => () => void, label?: string): void
   get(name: string): any
   inject(names: string[], use: (ctx: Host) => void): void
-  locale: { getSnapshot(): { active: string }; bind(space: string): (key: Key) => string; register(space: string, dictionaries: Record<string, Record<Key, string>>): () => void }
+  locale: {
+    register(space: string, dictionaries: Record<string, Record<Key, string>>): () => void
+    bind(space: string): (key: Key) => string
+    getLocale?(): { active: string }
+    subscribe?(listener: () => void): () => void
+  }
   slots: { inject(slot: string, use: () => unknown): () => void; register(options: Record<string, unknown>, view: (props: any) => ReactNode): () => void }
   uiConversation: { events: { register(definition: unknown): unknown } }
   configForms: { get(space: string): Form }
@@ -63,6 +69,7 @@ export function apply(context: Context): void {
   })
   on('dictionaries', () => ctx.locale.register(SPACE, dictionaries))
   ctx.uiConversation.events.register(turnCalls)
+  mascots(ctx, SPACE)
 
   // Without DSH's sidebar the same panel opens over the page.
   let overlay: string | undefined
@@ -90,7 +97,7 @@ export function apply(context: Context): void {
 
   // The entry in the left sidebar and the page it opens find each other by this id.
   slot('sidebar.panellist', { id: ID, order: 60, label: () => translate('shelf.title') }, ({ size }: { size?: number }) => <Icon name="images" size={size} />)
-  slot('main', { key: ID }, ({ t }: { t: (key: Key) => string }) => <Shelf t={translator(t)} language={ctx.locale.getSnapshot().active} visitor={visitor} />)
+  slot('main', { key: ID }, ({ t }: { t: (key: Key) => string }) => <Shelf t={translator(t)} language={ctx.locale.getLocale?.().active ?? 'en'} visitor={visitor} />)
 
   slot('shell.overlay', { id: ID }, ({ t }: { t: (key: Key) => string }) => {
     const session = useSyncExternalStore((listener) => { watchers.add(listener); return () => { watchers.delete(listener) } }, () => overlay)

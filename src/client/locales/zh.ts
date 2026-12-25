@@ -197,4 +197,13 @@ export const zh: Dictionary = {
   'problem.area': '无法读取标记的区域。',
   'problem.large': '内容太大。',
   'problem.denied': '不允许此操作。',
+  'mascot.tray': '已选图片栏',
+  'mascot.ready': '你的图片好了！',
+  'mascot.readyMany': '{n} 张图片好了！',
+  'mascot.failed': '那张图片没做成',
+  'mascot.beret': '贝雷帽',
+  'mascot.camera': '相机',
+  'mascot.snack': '调色盘饼干',
+  'mascot.paint': '画一幅画',
+  'mascot.crumple': '重新来过',
 }

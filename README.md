@@ -59,6 +59,7 @@ An edit model such as Qwen Image Edit or FLUX Kontext follows instructions much 
 - Images are saved in `dsh-comfy-chat` in ComfyUI's output folder, whatever folder the workflow uses in ComfyUI. If you delete them there, the chat can no longer show them.
 - The plugin only reads pictures that are attached in DSH or inside the chat's folder.
 - It leaves DSH's attachments and drafts alone and is made to work next to [Clean Paste](https://github.com/DumiFlex/dsh-clean-paste), Claude style and better sidebar.
+- With [Pixel Mascots](https://www.npmjs.com/package/dsh-pixel-mascots) (newer than 1.2.1), your mascots stand on the bar with the picked images instead of in front of it, and one of them paints a picture when yours are ready. They also get a beret, a camera and a palette cookie. You can switch that off in their settings, under Mascots.
 - It speaks all eight languages of DSH and follows its language setting. What a ComfyUI node reports stays in the words of that node.
 - Images only for now: no video or audio.
 

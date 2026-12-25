@@ -18,11 +18,21 @@ export async function call<T>(path: string, body?: unknown): Promise<T> {
 
 const isActive = (image: ImageView): boolean => image.status === 'queued' || image.status === 'running'
 
+/** What became of the images that were being made, told once all of them are through. */
+export interface Finished { done: number; failed: number }
+const followers = new Set<(finished: Finished) => void>()
+export function onFinished(follow: (finished: Finished) => void): () => void {
+  followers.add(follow)
+  return () => { followers.delete(follow) }
+}
+
 class Chat {
   #id: string
   #listeners = new Set<() => void>()
   #timer: ReturnType<typeof setTimeout> | undefined
   #reading = false
+  /** Images seen in the making since the last time all were through. */
+  #making = new Set<string>()
   state: ChatState = { view: undefined, error: undefined, busy: false }
 
   constructor(id: string) { this.#id = id }
@@ -58,7 +68,19 @@ class Chat {
 
   /** Answers can overtake each other; only a newer one counts. */
   #take(next: SessionView): void {
-    if (next.groups !== undefined && next.revision > (this.state.view?.revision ?? 0)) this.#set({ view: next })
+    if (next.groups !== undefined && next.revision > (this.state.view?.revision ?? 0)) {
+      this.#set({ view: next })
+      this.#follow(next.groups.flatMap((group) => group.images))
+    }
+  }
+
+  #follow(images: ImageView[]): void {
+    for (const image of images) if (isActive(image)) this.#making.add(image.id)
+    if (this.#making.size === 0 || images.some(isActive)) return
+    const count = (status: string): number => images.filter((image) => image.status === status && this.#making.has(image.id)).length
+    const finished = { done: count('done'), failed: count('failed') }
+    this.#making.clear()
+    for (const follow of followers) follow(finished)
   }
 
   /** The host changed something for this chat outside of a button, for example a tool call. */
