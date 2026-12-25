@@ -4,12 +4,12 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Comfy } from './comfy.ts'
 import { service } from './dsh.ts'
-import { readPicture } from './files.ts'
+import { readPicture, zip } from './files.ts'
 import { isRecord } from './graph.ts'
 import type { Library } from './library.ts'
 import type { Studio } from './studio.ts'
 import { WorkflowError } from './workflow.ts'
-import { ID, ROUTE, type Action, type Area, type Connection } from '../wire.ts'
+import { ID, MAX_FILES, ROUTE, type Action, type Area, type Connection } from '../wire.ts'
 
 export interface RouteContext { comfy: Comfy; studio: Studio; library: Library }
 
@@ -66,6 +66,7 @@ export async function handle(ctx: Context, { comfy, studio, library }: RouteCont
         }
         case 'shelf': return json(studio.shelf(ask('revision')))
         case 'image': return await sendImage(comfy, studio, url, res)
+        case 'images': return await sendImages(studio, ask('ids').split(',').filter(Boolean), res)
         case 'workflows': return json(await library.list())
         case 'workflow': return json(await library.detail(ask('id')))
         default: throw new Refused(404, 'Unknown address.')
@@ -76,6 +77,7 @@ export async function handle(ctx: Context, { comfy, studio, library }: RouteCont
     const session = String(body.session ?? '')
     switch (name) {
       case 'pick': studio.pick(session, typeof body.toggle === 'string' ? body.toggle : null); return json(studio.view(session))
+      case 'hide': studio.hide(session, String(body.image)); return json(studio.view(session))
       case 'cancel': await studio.cancel(session, String(body.image)); return json(studio.view(session))
       case 'act': await act(studio, session, body); return json(studio.view(session))
       case 'discard': return json({ kept: await studio.discard(Array.isArray(body.images) ? body.images.map(String) : []) })
@@ -120,6 +122,11 @@ async function act(studio: Studio, session: string, action: Action): Promise<voi
       const { numbers: made } = await studio.edit(session, [{ source: action.image, change: action.change.trim(), mask, area: mask === undefined ? undefined : areaOf(action.area), add: action.add === true }])
       return studio.note(session, `The user edited ${from} into ${made.join(', ')} ("${action.change.trim().slice(0, 200)}"${mask === undefined ? '' : `, ${action.add === true ? 'added' : 'only'} in an area they marked`}).`)
     }
+    case 'again': {
+      const prompt = typeof action.prompt === 'string' && action.prompt.trim() !== '' ? action.prompt.trim() : undefined
+      const { numbers: made } = await studio.again(session, String(action.image), { prompt, sameSeed: action.sameSeed === true })
+      return studio.note(session, `The user made ${made.join(', ')} from ${numbers([String(action.image)])} again, with ${prompt === undefined ? 'the same settings' : `the prompt ${JSON.stringify(prompt.slice(0, 600))}`}.`)
+    }
     case 'retry': return studio.retry(session, String(action.image))
     default: throw new WorkflowError('Unknown action.')
   }
@@ -136,6 +143,26 @@ async function test(comfy: Comfy, library: Library): Promise<Connection> {
   }
 }
 
+/** Old programs read the plain name, all others the one with every letter. */
+const attached = (name: string): Record<string, string> => ({ 'content-disposition': `attachment; filename="${name.replace(/[^\w.-]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}` })
+
+async function sendImages(studio: Studio, ids: string[], res: ServerResponse): Promise<void> {
+  if (ids.length > MAX_FILES) throw new WorkflowError(`At most ${MAX_FILES} images at a time.`)
+  const files = (await Promise.all(ids.map((id) => studio.download(id).catch(() => undefined)))).filter((file) => file !== undefined)
+  if (files.length === 0) throw new Refused(404, 'ComfyUI no longer has this image file.')
+  // Images of different chats can have the same number.
+  const taken = new Set<string>()
+  const named = files.map(({ name, bytes }) => {
+    let free = name
+    for (let copy = 2; taken.has(free); copy++) free = name.replace(/(\.\w+)$/, ` (${copy})$1`)
+    taken.add(free)
+    return { name: free, bytes }
+  })
+  const body = zip(named)
+  res.writeHead(200, { 'content-type': 'application/zip', 'content-length': body.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...attached('images.zip') })
+  res.end(body)
+}
+
 async function sendImage(comfy: Comfy, studio: Studio, url: URL, res: ServerResponse): Promise<void> {
   const image = studio.image(url.searchParams.get('id') ?? '')
   if (image === undefined) throw new Refused(404, 'This image does not exist.')
@@ -150,12 +177,11 @@ async function sendImage(comfy: Comfy, studio: Studio, url: URL, res: ServerResp
   const bytes = Buffer.from(await response.arrayBuffer())
   const picture = readPicture(bytes)
   if (picture === undefined) throw new WorkflowError('ComfyUI sent something that is not a picture.')
-  const name = url.searchParams.get('download')
   res.writeHead(200, {
     ...safe, 'content-type': picture.mediaType, 'content-length': bytes.length,
     // The address holds the image's own id, so the picture behind it never changes.
     'cache-control': 'private, max-age=31536000, immutable',
-    ...(name === null ? {} : { 'content-disposition': `attachment; filename="${name.replace(/[^\w.-]/g, '_')}"` }),
+    ...(url.searchParams.has('download') ? attached(studio.nameOf(url.searchParams.get('id')!, picture.mediaType)) : {}),
   })
   res.end(bytes)
 }

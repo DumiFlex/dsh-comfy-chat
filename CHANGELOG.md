@@ -12,6 +12,11 @@
 - Under "Set up a workflow" you can set words that every image starts with or avoids. What you ask to avoid is now added to them instead of taking their place.
 - Ask for several different pictures at once, such as a fox, a cat and an owl. They appear side by side.
 - Open an image in DSH's own image viewer or in the sidebar, with a button for each. Labels, buttons and marks on images follow the colour theme.
+- Every image has a menu: more like this, compare, copy the image or its prompt, download, hide.
+- Put two images on top of each other and move the edge between them. Pick two and press the compare button.
+- Change the prompt of an image in the sidebar and run it again, with the same seed if you like.
+- Downloads are named after what the image shows, such as `red-fox-snow-3-edited.png`. Several picked images come as one zip file.
+- Arrow keys go from image to image, and the space bar picks.
 - Comfy Chat speaks all eight languages of DeepSeek Harness and follows its language setting: the images and their buttons, the edit panel, the settings page, its page under Plugins and the README.
 - **Images** in the left sidebar shows the finished images of all chats, day by day: search them, go back to their chat, download or delete them.
 - The images of old chats are kept. Until now only the last 200 chats were.

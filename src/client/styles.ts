@@ -43,6 +43,10 @@ export const CSS = `
 .dcc-tile .dcc-problem{position:absolute;inset:10px 10px 74px;margin:0;font-size:12px;line-height:1.4;color:var(--dcc-soft);overflow:hidden;overflow-wrap:anywhere;pointer-events:none}
 .dcc-btn.dcc-retry{position:absolute;left:8px;bottom:36px;background:var(--dcc-base)}
 
+.dcc-views>span{display:flex}
+.dcc-tile[data-hidden] .dcc-pick{opacity:.45}
+.dcc-btn.dcc-hidden{align-self:flex-start;color:var(--dcc-soft)}
+
 /* Tucked behind the message box, so the two read as one piece. */
 .dcc-tray{container-type:inline-size;width:calc(100% - 2*var(--dsh-composer-side-clearance,16px));max-width:var(--dsh-composer-card-max-width,712px);margin:0 auto;padding:8px 10px;border:1px solid var(--dcc-line);border-radius:14px;background:color-mix(in srgb,var(--dcc-ink) 3%,var(--dcc-base))}
 .dcc-row{display:flex;align-items:center;gap:10px;min-width:0}
@@ -61,6 +65,16 @@ export const CSS = `
 .dcc-stage img,.dcc-stage canvas{position:absolute;inset:0;display:block;width:100%;height:100%;user-select:none}
 .dcc-stage canvas{opacity:.55;pointer-events:none}
 .dcc-stage canvas[data-marking]{pointer-events:auto;cursor:crosshair;touch-action:none}
+.dcc-compare{touch-action:pan-y}
+.dcc-compare img{object-fit:contain}
+.dcc-compare img+img{clip-path:inset(0 0 0 var(--dcc-part))}
+.dcc-edge{position:absolute;top:0;bottom:0;left:var(--dcc-part);width:2px;margin-left:-1px;background:var(--dcc-base);box-shadow:0 0 0 1px var(--dcc-ink);pointer-events:none}
+.dcc-badge[data-right]{left:auto;right:8px}
+.dcc-compare input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+.dcc-compare:focus-within{outline:2px solid var(--dcc-accent);outline-offset:2px}
+.dcc-with{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px}.dcc-with select{min-width:0}
+.dcc-tick{display:flex;align-items:baseline;gap:8px;font-size:13px}.dcc-tick input{accent-color:var(--dcc-accent)}
+.dcc-again{margin-top:8px}
 .dcc-form{display:flex;flex-direction:column;gap:12px}
 .dcc-field{display:flex;flex-direction:column;gap:4px;font-weight:500}
 .dcc-brush{display:flex;align-items:center;gap:10px;font-size:13px}.dcc-brush input{flex:1;accent-color:var(--dcc-accent)}

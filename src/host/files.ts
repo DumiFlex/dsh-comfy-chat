@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { crc32 } from 'node:zlib'
 
 export const dataDir = (): string => join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'data', 'dsh-comfy-chat')
 
@@ -48,4 +49,36 @@ export function readPicture(bytes: Uint8Array): Picture | undefined {
     at += 2 + b.readUInt16BE(at + 2)
   }
   return undefined
+}
+
+/** Puts files into one zip as they are: pictures do not get smaller. */
+export function zip(files: { name: string; bytes: Uint8Array }[]): Buffer {
+  const parts: Buffer[] = []
+  const directory: Buffer[] = []
+  let at = 0
+  for (const { name, bytes } of files) {
+    const title = Buffer.from(name)
+    // Version 2.0, names in UTF-8, not compressed, dated 1 January 1980, checksum, both sizes, length of the name.
+    const about = Buffer.alloc(26)
+    about.writeUInt16LE(20, 0)
+    about.writeUInt16LE(0x0800, 2)
+    about.writeUInt16LE(0x21, 8)
+    about.writeUInt32LE(crc32(bytes), 10)
+    about.writeUInt32LE(bytes.length, 14)
+    about.writeUInt32LE(bytes.length, 18)
+    about.writeUInt16LE(title.length, 22)
+    const place = Buffer.alloc(14)
+    place.writeUInt32LE(at, 10)
+    parts.push(Buffer.from('PK\x03\x04', 'latin1'), about, title, Buffer.from(bytes))
+    directory.push(Buffer.from('PK\x01\x02\x14\x00', 'latin1'), about, place, title)
+    at += 30 + title.length + bytes.length
+  }
+  const list = Buffer.concat(directory)
+  const end = Buffer.alloc(22)
+  end.write('PK\x05\x06', 'latin1')
+  end.writeUInt16LE(files.length, 8)
+  end.writeUInt16LE(files.length, 10)
+  end.writeUInt32LE(list.length, 12)
+  end.writeUInt32LE(at, 16)
+  return Buffer.concat([...parts, list, end])
 }

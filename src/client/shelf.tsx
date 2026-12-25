@@ -2,10 +2,11 @@
 
 import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import type { ShelfImage } from '../wire.ts'
+import { MAX_FILES, type ShelfImage } from '../wire.ts'
 import { Icon } from './icons.tsx'
 import { explain, type Translate } from './locales.ts'
-import { downloadUrl, imageUrl, shelf, useShelf } from './store.ts'
+import { ImageMenu, save } from './menu.tsx'
+import { downloadAllUrl, imageUrl, shelf, useShelf } from './store.ts'
 
 const STEP = 120
 
@@ -46,7 +47,7 @@ function Tile({ image, selected, selecting, t, visit, show, toggle }: TileProps)
       {broken && <p className="dcc-problem">{t('gone')}</p>}
       <div className="dcc-views">
         {visit !== undefined && <button type="button" aria-label={t('shelf.visit')} title={t('shelf.visit')} onClick={visit}><Icon name="chat" /></button>}
-        {!broken && <a href={downloadUrl(image)} download={`image-${image.n}.png`} aria-label={t('download')} title={t('download')}><Icon name="download" /></a>}
+        {!broken && <ImageMenu image={image} choices={['copyImage', ...(image.prompt === '' ? [] : ['copyPrompt' as const]), 'download']} t={t} run={() => {}} failed={(message) => { shelf.fail(message) }} />}
       </div>
       <button type="button" className="dcc-mark" role="checkbox" aria-checked={selected} aria-label={t('shelf.select', { what })} onClick={() => { toggle(image.id) }}>{selected && <Icon name="check" />}</button>
     </div>
@@ -103,7 +104,7 @@ export function Shelf({ t, language, visitor }: { t: Translate; language: string
             <div className="dcc-actions">
               {asking
                 ? <><button type="button" className="dcc-btn" data-danger disabled={busy} onClick={() => { void discard() }}>{t('shelf.forGood')}</button><button type="button" className="dcc-btn" disabled={busy} onClick={() => { setAsking(false) }}>{t('shelf.keep')}</button></>
-                : <><button type="button" className="dcc-btn" onClick={() => { setAsking(true) }}><Icon name="trash" />{t('shelf.delete')}</button><button type="button" className="dcc-btn" data-quiet aria-label={t('clear')} title={t('clear')} onClick={clear}><Icon name="close" /></button></>}
+                : <><button type="button" className="dcc-btn" disabled={chosen.length > MAX_FILES} onClick={() => { save(downloadAllUrl(chosen)) }}><Icon name="download" />{t('download')}</button><button type="button" className="dcc-btn" onClick={() => { setAsking(true) }}><Icon name="trash" />{t('shelf.delete')}</button><button type="button" className="dcc-btn" data-quiet aria-label={t('clear')} title={t('clear')} onClick={clear}><Icon name="close" /></button></>}
             </div>
           </div>
         )}
