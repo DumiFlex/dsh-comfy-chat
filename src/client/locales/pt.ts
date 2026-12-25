@@ -188,4 +188,13 @@ export const pt: Dictionary = {
   'problem.area': 'Não foi possível ler a área marcada.',
   'problem.large': 'É grande demais.',
   'problem.denied': 'Não permitido.',
+  'mascot.tray': 'A barra com as imagens escolhidas',
+  'mascot.ready': 'Sua imagem está pronta!',
+  'mascot.readyMany': '{n} imagens estão prontas!',
+  'mascot.failed': 'Essa imagem não deu certo',
+  'mascot.beret': 'Boina',
+  'mascot.camera': 'Câmera',
+  'mascot.snack': 'Biscoito paleta',
+  'mascot.paint': 'Pintar um quadro',
+  'mascot.crumple': 'Começar de novo',
 }

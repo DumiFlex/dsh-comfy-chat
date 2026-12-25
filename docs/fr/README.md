@@ -65,6 +65,7 @@ Il ne télécharge jamais rien. Sans jeu complet, il repeint l’image à partir
 - Les images sont enregistrées sous `dsh-comfy-chat` dans le dossier de sortie de ComfyUI, quel que soit le dossier utilisé par le workflow dans ComfyUI. Si vous les y supprimez, le chat ne peut plus les afficher.
 - Le plugin ne lit que les images jointes dans DSH ou situées dans le dossier du chat.
 - Il ne touche ni aux pièces jointes ni aux brouillons de DSH, et il est conçu pour fonctionner à côté de [Clean Paste](https://github.com/DumiFlex/dsh-clean-paste), Claude style et better sidebar.
+- Avec [Pixel Mascots](https://www.npmjs.com/package/dsh-pixel-mascots) (après la 1.2.1), vos mascottes se tiennent sur la barre des images choisies et non devant, et l’une d’elles peint un tableau quand vos images sont prêtes. Elles reçoivent aussi un béret, un appareil photo et un biscuit palette. Cela se désactive dans leurs réglages, sous Mascottes.
 - Il parle les huit langues de DSH et suit son réglage de langue. Ce que signale un nœud de ComfyUI reste dans les mots de ce nœud.
 - Uniquement des images pour l’instant : ni vidéo ni son.
 

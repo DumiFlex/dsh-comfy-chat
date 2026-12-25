@@ -188,4 +188,13 @@ export const ja: Dictionary = {
   'problem.area': 'マークした範囲を読み取れませんでした。',
   'problem.large': 'サイズが大きすぎます。',
   'problem.denied': '許可されていません。',
+  'mascot.tray': '選んだ画像のバー',
+  'mascot.ready': '画像ができました！',
+  'mascot.readyMany': '{n}枚の画像ができました！',
+  'mascot.failed': 'その画像はうまくいきませんでした',
+  'mascot.beret': 'ベレー帽',
+  'mascot.camera': 'カメラ',
+  'mascot.snack': 'パレットクッキー',
+  'mascot.paint': '絵を描く',
+  'mascot.crumple': 'やり直す',
 }
