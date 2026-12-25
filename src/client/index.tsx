@@ -6,7 +6,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { ID, TURN_KEY } from '../wire.ts'
 import { Gallery, type GalleryProps } from './gallery.tsx'
 import { Icon } from './icons.tsx'
-import { en, translator, zh, type Key, type Translate } from './locales.ts'
+import { dictionaries, translator, type Key, type Translate } from './locales.ts'
 import { ImagePanel } from './panel.tsx'
 import { SettingsPage, type Form } from './settings.tsx'
 import { showImage } from './store.ts'
@@ -60,7 +60,7 @@ export function apply(context: Context): void {
     document.head.append(style)
     return () => { style.remove() }
   })
-  on('dictionaries', () => ctx.locale.register(SPACE, { en, zh }))
+  on('dictionaries', () => ctx.locale.register(SPACE, dictionaries))
   ctx.uiConversation.events.register(turnCalls)
 
   // Without DSH's sidebar the same panel opens over the page.

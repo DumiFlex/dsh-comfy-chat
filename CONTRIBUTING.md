@@ -8,4 +8,19 @@
 
 Leave the version in `package.json` alone, the release raises it.
 
+## Languages
+
+DeepSeek Harness offers eight languages, and so does everything people see here. A pull request that adds or changes such a text does it in all eight; the tests check that none is missing.
+
+| Text | Where |
+| --- | --- |
+| Interface and settings page | `src/client/locales/<language>.ts` |
+| Problems the DSH side reports | written in English there, translated as `problem.…` in the same files |
+| Name and description on DSH's Plugins page | `locale/<language>.json` |
+| README | `README.md` (English) and `docs/<language>/README.md` |
+
+Whole sentences with `{places}`, no pieces glued together. Buttons and menus are called what DSH calls them in that language. What the model reads, the logs, the changelog and the pages for contributors stay English.
+
+## Releases
+
 [docs/RELEASING.md](docs/RELEASING.md) describes branches, versions, notes, releases and npm. It is the same in all DumiFlex repositories.

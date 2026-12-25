@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Comfy Chat",
+    "description": "用你自己的 ComfyUI 生成、挑选、放大和编辑图片，就在对话里。",
+    "detail": "docs/zh/README.md"
+  }
+}
