@@ -97,6 +97,15 @@ function Tile({ image, picked, session, t, open, compare }: { compare: boolean; 
   )
 }
 
+/** One line on how long it still takes, while there is something to say about that. */
+function Wait({ group: { left, others }, t }: { group: GroupView; t: Translate }): ReactNode {
+  if (others !== undefined) return <p className="dcc-sub">{t('time.others', { n: others })}</p>
+  if (left === undefined) return null
+  // Steps of five seconds: a guess that changes every moment only looks exact.
+  const time = left < 60 ? t('time.seconds', { n: Math.ceil(left / 5) * 5 }) : t('time.minutes', { n: Math.round(left / 60) })
+  return <p className="dcc-sub">{t('time.left', { time })}</p>
+}
+
 /** The prompts of images that have not started, to read, change, and send or decline. */
 function Asking({ group, prompts, t, answer }: { group: string; prompts: string[]; t: Translate; answer(prompts?: string[]): Promise<boolean> }): ReactNode {
   const [texts, setTexts] = useState(prompts)
@@ -160,6 +169,7 @@ function Groups({ calls, session, t, open }: { calls: string[]; session: string;
         return (
           <section key={group.id} data-dcc-group={group.id} aria-label={title ?? names(group.images.map((image) => image.n), t)}>
             {title !== undefined && <div className="dcc-sub">{title}</div>}
+            <Wait group={group} t={t} />
             <div className="dcc-grid" style={{ '--dcc-column': `${Math.round(150 * Math.sqrt(Math.max(...images.map(ratioOf))))}px` } as CSSProperties}>
               {images.map((image) => <Tile key={image.id} compare={compare} image={image} picked={view.picks.includes(image.id)} session={session} t={t} open={open} />)}
             </div>

@@ -63,6 +63,7 @@ It never downloads anything. Without a complete set it repaints the picture from
 | Show me the prompt first | off | Nothing runs until you agree |
 | Show images to the chat model | when you ask for it | Or always, or never |
 | Live previews | on | |
+| Tell me when images are ready | off | A notice from your browser or computer while you do something else |
 
 ## Good to know
 

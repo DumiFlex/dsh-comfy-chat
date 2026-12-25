@@ -15,6 +15,8 @@
 - A button in the message box sets the shape, number and model of new images for each chat.
 - Drafts first: new images start small and quick, and **Finish** redraws the good ones at full size without changing the picture. Off unless you turn it on.
 - Read and change the prompt before anything runs, for one chat or always. Also off unless you turn it on.
+- While images are being made, the chat says about how long it still takes, or how many other jobs ComfyUI does first.
+- Get a notice from your browser or computer when images are ready. Off unless you turn it on.
 - Every image has a menu: more like this, compare, copy the image or its prompt, download, hide.
 - Put two images on top of each other and move the edge between them. Pick two and press the compare button.
 - Change the prompt of an image in the sidebar and run it again, with the same seed if you like.

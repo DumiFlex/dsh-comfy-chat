@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { DEFAULTS, MAX_IMAGES, type Connection, type PromptStyle, type Settings, type Spot, type SpotView, type WorkflowDetail, type WorkflowSetup, type WorkflowSummary } from '../wire.ts'
 import { explain, workflowName, type Key, type Translate } from './locales.ts'
+import { allowed } from './notify.ts'
 import { call } from './store.ts'
 
 export interface Form {
@@ -36,6 +37,7 @@ export function SettingsPage({ form, t }: { form: Form; t: Translate }): ReactNo
   const [refused, setRefused] = useState<string>()
   const [workflows, setWorkflows] = useState<WorkflowSummary[]>()
   const [connection, setConnection] = useState<Connection | 'testing'>()
+  const [blocked, setBlocked] = useState(false)
   const [freed, setFreed] = useState<string>()
   const ids = useId()
   const settings: Settings = { ...DEFAULTS, ...(snapshot.value as Partial<Settings> | undefined) }
@@ -113,6 +115,13 @@ export function SettingsPage({ form, t }: { form: Form; t: Translate }): ReactNo
         </Row>
         <Row title={t('set.previews')} hint={hint('livePreviews', 'set.previewsHint')} id={`${ids}live`}>
           <input id={`${ids}live`} type="checkbox" role="switch" className="dcc-switch" checked={settings.livePreviews} disabled={locked} onChange={(event) => { set('livePreviews', event.target.checked) }} />
+        </Row>
+        <Row title={t('set.notify')} hint={blocked ? <span className="dcc-bad" role="alert">{t('set.notifyBlocked')}</span> : hint('notify', 'set.notifyHint')} id={`${ids}notify`}>
+          <input id={`${ids}notify`} type="checkbox" role="switch" className="dcc-switch" checked={settings.notify} disabled={locked} onChange={(event) => {
+            const wanted = event.target.checked
+            // Browsers only ask the person right after a click.
+            void (wanted ? allowed() : Promise.resolve(true)).then((ok) => { setBlocked(!ok); if (ok) set('notify', wanted) })
+          }} />
         </Row>
       </section>
       <Setup workflows={workflows} refresh={refresh} t={t} />

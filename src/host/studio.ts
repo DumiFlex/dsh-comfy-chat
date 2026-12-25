@@ -10,7 +10,7 @@ import { readJson, readPicture, writeJson } from './files.ts'
 import { BUILT_IN, type Library, type Loaded } from './library.ts'
 import type { ApiWorkflow } from './types.ts'
 import { canRepaint, chooseModel, closeUp, editWithMark, fill, modelName, optionNames, repaint, resized, roundSize, takesMark, upscaler, within, WorkflowError, type Analysis, type CloseUp, type Values } from './workflow.ts'
-import { MAX_IMAGES, SHAPES, type Area, type Choices, type GroupKind, type GroupView, type ImageKind, type ImageView, type SessionView, type Settings, type Shape, type ShelfView, type Status, type Wishes } from '../wire.ts'
+import { MAX_IMAGES, SHAPES, type Area, type Choices, type Finished, type GroupKind, type GroupView, type ImageKind, type ImageView, type SessionView, type Settings, type Shape, type ShelfView, type Status, type Wishes } from '../wire.ts'
 
 /** Enough to make the same image again, or a changed one. */
 interface Recipe { workflow: string; values: Omit<Values, 'image'> }
@@ -33,6 +33,8 @@ interface Item {
   model?: string
   recipe?: Recipe
   hidden?: boolean
+  /** How long ComfyUI worked on it, in milliseconds. */
+  took?: number
   draft?: boolean
   /** When it was finished, in milliseconds since 1970. */
   made?: number
@@ -65,7 +67,13 @@ export class Studio {
   /** Counts changes to the finished images of all chats. */
   #shelf = Date.now()
   #sessions = new Map<string, Session>()
-  #live = new Map<string, { progress?: number; previews: number; preview?: { mediaType: string; bytes: Buffer }; missed: number }>()
+  #live = new Map<string, { progress?: number; previews: number; preview?: { mediaType: string; bytes: Buffer }; missed: number; since?: number }>()
+  /** The jobs ComfyUI still has to do, in order, ours and others. */
+  #queue: string[] = []
+  /** What was finished in each chat while more was still being made, and the chats that are all done. */
+  #batch = new Map<string, { count: number; failed: number; prompt: string }>()
+  #finished: (Finished['chats'][number] & { at: number })[] = []
+  #finishedAt = Date.now()
   #byPrompt = new Map<string, { session: Session; item: Item }>()
   /** Events that arrive before ComfyUI's answer to the request that caused them. */
   #early = new Map<string, ComfyEvent[]>()
@@ -182,9 +190,46 @@ export class Studio {
       revision: this.#revision, editing, wishes: session.wishes ?? {}, picks: session.picks,
       sources: session.items.filter((item) => item.kind === 'source').map(show),
       groups: session.groups.map(({ items, asking, ...group }): GroupView => ({
-        ...group, asking: asking === true ? promptsOf(items.map((id) => byId.get(id)!)) : undefined, images: items.map((id) => show(byId.get(id)!)),
+        ...group, asking: asking === true ? promptsOf(items.map((id) => byId.get(id)!)) : undefined, images: items.map((id) => show(byId.get(id)!)), ...this.#wait(items.map((id) => byId.get(id)!)),
       })),
     }
+  }
+
+  /** How long images like this one usually take. */
+  #usualTime(item: Item): number | undefined {
+    const alike = (one: Item): boolean => one.took !== undefined && one.workflow === item.workflow && one.model === item.model && one.kind === item.kind && one.draft === item.draft
+    const times = [...this.#sessions.values()].flatMap((session) => session.items.filter(alike)).sort((a, b) => (b.made ?? 0) - (a.made ?? 0)).slice(0, 5).map((one) => one.took!).sort((a, b) => a - b)
+    return times[Math.floor((times.length - 1) / 2)]
+  }
+
+  #wait(items: Item[]): Pick<GroupView, 'left' | 'others'> {
+    const last = Math.max(...items.filter(active).map((item) => this.#queue.indexOf(item.promptId ?? '')), -1)
+    if (last < 0) return {}
+    let left = 0
+    let others = 0
+    for (const prompt of this.#queue.slice(0, last + 1)) {
+      const item = this.#byPrompt.get(prompt)?.item
+      if (item === undefined) { others++; continue }
+      const since = this.#live.get(item.id)?.since
+      left += Math.max(1000, (this.#usualTime(item) ?? NaN) - (since === undefined ? 0 : Date.now() - since))
+    }
+    return { left: others > 0 || Number.isNaN(left) ? undefined : Math.ceil(left / 1000), others: others || undefined }
+  }
+
+  /** Asks for ComfyUI's queue. */
+  async look(): Promise<void> {
+    const queue = await this.#comfy.queue().catch(() => undefined)
+    if (queue === undefined) return
+    // A job sent while the answer was on its way is not in it yet.
+    const missing = [...this.#byPrompt.keys()].filter((prompt) => !queue.includes(prompt))
+    this.#queue = [...queue, ...missing]
+    this.#revision++
+  }
+
+  /** For the notice in the browser. Without a start it only says where to start. */
+  finished(at: string): Finished {
+    const chats = at === '' ? [] : this.#finished.filter((one) => one.at > Number(at)).map(({ at: _, ...chat }) => chat)
+    return { at: this.#finishedAt, chats }
   }
 
   /** The finished file, or the latest preview while the image is being made. */
@@ -548,6 +593,7 @@ export class Studio {
       this.#live.set(item.id, { previews: 0, missed: 0 })
       if (item.status === 'cancelled') { await this.#comfy.cancel(promptId); return }
       this.#byPrompt.set(promptId, { session, item })
+      if (!this.#queue.includes(promptId)) this.#queue.push(promptId)
       for (const event of this.#early.get(promptId) ?? []) this.onEvent(event)
       this.#early.delete(promptId)
     } catch (error) {
@@ -628,17 +674,32 @@ export class Studio {
       case 'progress': live.progress = event.value; break
       case 'preview': live.preview = { mediaType: event.mediaType, bytes: event.bytes }; live.previews++; break
     }
+    live.since ??= Date.now()
     item.status = 'running'
     this.#revision++
   }
 
   #finish(session: Session, item: Item, status: Status, error?: string): void {
-    if (item.promptId !== undefined) this.#byPrompt.delete(item.promptId)
+    if (item.promptId !== undefined) {
+      this.#byPrompt.delete(item.promptId)
+      this.#queue = this.#queue.filter((prompt) => prompt !== item.promptId)
+    }
+    const since = this.#live.get(item.id)?.since
+    if (status === 'done' && since !== undefined) item.took = Date.now() - since
     this.#live.delete(item.id)
     item.status = status
     item.error = error
     // A finished image can be made again from its recipe; keep the full job only for a retry.
     if (status === 'done') { item.job = undefined; item.made = Date.now(); this.#shelf++ }
+    if (status !== 'cancelled') {
+      const { count, failed } = this.#batch.get(session.id) ?? { count: 0, failed: 0 }
+      this.#batch.set(session.id, { count: count + (status === 'done' ? 1 : 0), failed: failed + (status === 'done' ? 0 : 1), prompt: item.prompt })
+    }
+    const batch = this.#batch.get(session.id)
+    if (batch !== undefined && !session.items.some(active)) {
+      this.#batch.delete(session.id)
+      this.#finished = [...this.#finished, { at: ++this.#finishedAt, session: session.id, ...batch }].slice(-20)
+    }
     this.#changed(session)
   }
 
@@ -664,7 +725,12 @@ export class Studio {
         item.height = picture?.height
         this.#finish(session, item, 'done')
       } else if (job.state === 'failed' || job.state === 'cancelled') this.#finish(session, item, job.state, job.error)
-      else if (item.status !== job.state && job.state === 'running') { item.status = 'running'; this.#revision++ }
+      else if (item.status !== job.state && job.state === 'running') {
+        item.status = 'running'
+        const live = this.#live.get(item.id)
+        if (live !== undefined) live.since ??= Date.now()
+        this.#revision++
+      }
     } catch { /* ComfyUI is away; the next round asks again */ }
   }
 
@@ -677,7 +743,7 @@ export class Studio {
     if (this.#timer !== undefined || this.#closed || this.#byPrompt.size === 0) return
     this.#comfy.listen()
     this.#timer = setTimeout(async () => {
-      await Promise.all([...this.#byPrompt.values()].map(({ session, item }) => this.#check(session, item)))
+      await Promise.all([this.look(), ...[...this.#byPrompt.values()].map(({ session, item }) => this.#check(session, item))])
       this.#timer = undefined
       this.#follow()
     }, POLL_MS)

@@ -28,6 +28,7 @@ function buildSchema(): unknown {
     showImagesToModel: live(S.union([S.const('ask'), S.const('always'), S.const('never')]).default(DEFAULTS.showImagesToModel)),
     livePreviews: live(S.boolean().default(DEFAULTS.livePreviews)),
     draftsFirst: live(S.boolean().default(DEFAULTS.draftsFirst)),
+    notify: live(S.boolean().default(DEFAULTS.notify)),
     checkPrompt: live(S.boolean().default(DEFAULTS.checkPrompt)),
     generateWorkflow: live(S.string().default('')),
     upscaleWorkflow: live(S.string().default('')),

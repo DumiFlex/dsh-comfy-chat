@@ -618,3 +618,49 @@ test('prompt check: nothing runs before the user agrees, and what they wrote is 
   assert.equal(studio.view('s').groups.length, 1, 'declined: the empty places go away')
   assert.equal(fake.jobs.length, 4)
 })
+
+test('time left comes from how long images like these took, and other programs come first', async (t) => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const group = () => studio.view('s').groups.at(-1)!
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1 })
+  assert.deepEqual([group().left, group().others], [undefined, undefined], 'nothing to go by yet')
+  studio.onEvent({ type: 'progress', prompt: 'job-1', value: 0.1 })
+  now += 20_000
+  await finish(1)
+  assert.equal(group().left, undefined)
+  await studio.generate('s', 'c2', { prompt: 'a cat', count: 3 })
+  assert.equal(group().left, 60)
+  studio.onEvent({ type: 'progress', prompt: 'job-2', value: 0.1 })
+  now += 5000
+  assert.equal(group().left, 55)
+  now += 60_000
+  assert.ok(group().left! >= 41, 'slower than usual: never less than what is still waiting')
+  await studio.generate('s', 'c3', { prompt: 'a dog', count: 1, drafts: true })
+  assert.equal(group().left, undefined, 'drafts are quicker, and none was timed yet')
+  fake.others = ['x1', 'x2']
+  await studio.look()
+  assert.deepEqual([studio.view('s').groups[1]!.others, studio.view('s').groups[1]!.left], [2, undefined])
+  await finish(2, 3, 4, 5)
+  comfy.close()
+  await studio.close()
+  start()
+  await studio.ready
+  await studio.generate('s', 'c4', { prompt: 'a cow', count: 1 })
+  assert.equal(group().left, 20, 'remembered after a restart')
+})
+
+test('ready notice: once per chat when everything in it is finished', async () => {
+  const first = studio.finished('').at
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 2 })
+  await finish(1)
+  assert.deepEqual(studio.finished(String(first)).chats, [])
+  await finish(2)
+  const news = studio.finished(String(first))
+  assert.deepEqual(news.chats, [{ session: 's', count: 2, failed: 0, prompt: 'a fox' }])
+  assert.deepEqual(studio.finished(String(news.at)).chats, [])
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1 })
+  await studio.cancel('s', images()[2]!.id)
+  assert.deepEqual(studio.finished(String(news.at)).chats, [], 'cancelled by the user, who knows')
+  assert.deepEqual(studio.finished('').chats, [], 'a browser that just opened hears nothing old')
+})
