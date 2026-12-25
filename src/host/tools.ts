@@ -8,11 +8,12 @@ import type { Attachment, Attachments, Content, Execution, Tool } from './dsh.ts
 import { sessionIdOf } from './dsh.ts'
 import { readPicture } from './files.ts'
 import { BUILT_IN, type Library, type Loaded } from './library.ts'
+import type { Presets } from './presets.ts'
 import { type Item, type Started, type Studio } from './studio.ts'
 import { chooseModel, looksTagged, modelName, optionNames, styleOf, WorkflowError } from './workflow.ts'
-import { MAX_IMAGES, type ModelChoice, type PromptStyle, type Settings, type WorkflowKind } from '../wire.ts'
+import { SIDES, MAX_IMAGES, type ModelChoice, type PromptStyle, type Settings, type WorkflowKind } from '../wire.ts'
 
-export interface ToolContext { studio: Studio; library: Library; settings(): Settings; attachments(): Attachments | undefined }
+export interface ToolContext { presets: Presets; studio: Studio; library: Library; settings(): Settings; attachments(): Attachments | undefined }
 
 interface Result { text: string; images?: Attachment[] }
 
@@ -76,15 +77,16 @@ const guideFor = ({ setup }: Loaded, style: PromptStyle | undefined): string => 
   setup.notes === undefined ? '' : `Notes from the user:\n${setup.notes}`,
 ].filter(Boolean).join('\n')
 
-export function makeTools({ studio, library, settings, attachments }: ToolContext): Tool[] {
+export function makeTools({ presets, studio, library, settings, attachments }: ToolContext): Tool[] {
   const callOf = (exec: Execution): string => String(exec.rootCallId ?? exec.callId)
 
-  const show = async (items: Item[]): Promise<{ images: Attachment[]; problem?: string }> => {
+  const show = async (items: Item[], closely = false): Promise<{ images: Attachment[]; problem?: string }> => {
     const store = attachments()
     if (store === undefined) return { images: [], problem: 'This DSH cannot pass images to you.' }
     const images: Attachment[] = []
-    for (const item of items) {
-      const data = await studio.bytes(item)
+    const pictures = await (closely ? Promise.all(items.map((item) => studio.bytes(item))) : studio.glances(items))
+    for (const [at, item] of items.entries()) {
+      const data = pictures[at]!
       images.push(await store.saveImage({ data, mediaType: readPicture(data)?.mediaType ?? 'image/png', name: `image-${item.n}` }))
     }
     // A plain copy: tool results must be simple data.
@@ -97,6 +99,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
 
   const answer = async (started: Started, verb: string, exec: Execution): Promise<Result> => {
     const note = started.note === undefined ? '' : ` ${started.note}`
+    if (started.asking === true) return { text: `Nothing runs yet: the user reads the prompt first, in a card under your reply, and can change it there. The places ${list(started.numbers)} are reserved.${note} Do not repeat the prompt and do not ask again. Reply in one short sentence.` }
     const what = `${verb} ${list(started.numbers)}.${note}`
     if (settings().showImagesToModel !== 'always') {
       return { text: `${what} They appear under your reply as they finish, and the user can pick them there. You have not seen them: do not describe how they look, do not wait or check, and do not paste links. Reply in one short sentence.` }
@@ -130,10 +133,12 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
         own_prompt: { type: 'boolean', description: 'Use the prompt saved in the workflow, for example one that fills in wildcards.' },
         negative_prompt: { type: 'string', description: 'What to avoid. Only if the user mentions it.' },
         count: { type: 'integer', minimum: 1, maximum: MAX_IMAGES, description: 'How many versions. Set 1 for "one picture" or "run it once". Leave out only when the user gives no number; then their usual number is made.' },
+        drafts: { type: 'boolean', description: 'Small, quick drafts, to be finished later with comfy_edit "finish". Only when the user asks for drafts or quick ideas, or says they do not want them.' },
         width: { type: 'integer', description: 'In pixels. Leave out unless a size or shape is wanted; keep the total near one megapixel.' },
         height: { type: 'integer' },
         seed: { type: 'integer', minimum: 0, description: 'Only to repeat an earlier result.' },
         workflow, options,
+        presets: { type: 'array', items: { type: 'string' }, description: 'Names of the user\'s saved styles and characters to use, such as a character the message names. Their words are added by themselves, so do not repeat them. Leave out to use what is set at the message box; an empty list uses none.' },
         models: { type: 'array', items: { type: 'string' }, maxItems: MAX_IMAGES, description: 'Model names from comfy_workflows. Leave out to use the usual model. Only when the user asks for another model or style, or wants to compare; then "count" is for each model.' },
       },
     },
@@ -159,22 +164,23 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
       }
       studio.knowsWorkflow(session)
       const started = await studio.generate(session, callOf(exec), {
-        prompt, prompts, negative: args.negative_prompt, count: args.count, width: args.width, height: args.height, seed: args.seed, options: args.options, models, workflow,
+        prompt, prompts, negative: args.negative_prompt, count: args.count, drafts: typeof args.drafts === 'boolean' ? args.drafts : undefined, width: args.width, height: args.height, seed: args.seed, options: args.options, models, workflow, presets: Array.isArray(args.presets) ? args.presets.map(String) : undefined,
       })
       return answer(started, 'Started', exec)
     },
   }, {
     name: 'comfy_edit',
-    description: 'Work on existing images: change something in them ("edit"), make them larger ("upscale"), or make similar ones ("vary"). A short wish that only names a change, such as "make it evening", is an edit of the newest image. If the newest were made together and none is picked, ask which one. Works on images from this chat by number, on the images the user picked, and on pictures the user attached.',
+    description: 'Work on existing images: change something in them ("edit"), make them larger ("upscale"), make similar ones ("vary"), finish drafts at full size ("finish"), show more of the scene around one ("extend"), cut out its subject ("remove_background"), or make one new picture out of several ("combine"). A short wish that only names a change, such as "make it evening", is an edit of the newest image. If the newest were made together and none is picked, ask which one. Works on images from this chat by number, on the images the user picked, and on pictures the user attached.',
     host: 'independent',
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['edit', 'upscale', 'vary'] },
+        action: { type: 'string', enum: ['edit', 'upscale', 'vary', 'finish', 'combine', 'extend', 'remove_background'] },
         images: numbers,
         files: { type: 'array', items: { type: 'string' }, description: 'Paths of pictures the user attached (the stored copy named next to the picture) or that are in the chat\'s folder, when they are not numbered images.' },
-        change: { type: 'string', description: 'For "edit": what should be different, in English, and what must stay. Name the result, for example "Make the wall blue. Keep the bicycle and the light as they are."' },
+        change: { type: 'string', description: 'For "edit": what should be different, in English, and what must stay. Name the result, for example "Make the wall blue. Keep the bicycle and the light as they are." For "combine": what the new picture shows and what comes from which picture, by number, for example "The woman from image 3 wears the red coat from image 5." For attached pictures say "the first picture", "the second picture", in the order given.' },
         description: { type: 'string', description: 'For "edit": the whole picture as it should look afterwards, written like a prompt for a new image. Leave out what no longer applies.' },
+        side: { type: 'string', enum: [...SIDES], description: 'For "extend": wide adds room on the left and right, tall at the top and bottom, around on all sides. Default around.' },
         strength: { type: 'string', enum: ['small', 'big'], description: 'For "vary": how different the new ones may be. Default small.' },
         count: { type: 'integer', minimum: 1, maximum: MAX_IMAGES, description: 'For "vary": how many of each. Default 2.' },
         workflow, options, model,
@@ -193,10 +199,17 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
       const chosen = Array.isArray(args.images) && args.images.length > 0 || brought.length === 0 ? studio.resolve(session, args.images).map((item) => item.id) : []
       const ids = [...chosen, ...brought]
       if (args.action === 'upscale') return answer(await studio.upscale(session, ids, callOf(exec)), 'Upscaling to', exec)
+      if (args.action === 'finish') return answer(await studio.finish(session, ids, callOf(exec)), 'Finishing as', exec)
       if (args.action === 'vary') return answer(await studio.vary(session, ids, args.strength === 'big' ? 'big' : 'small', callOf(exec), args.count ?? 2), 'Started', exec)
-      if (args.action !== 'edit') throw new WorkflowError('action must be edit, upscale or vary.')
+      if (args.action === 'extend') {
+        if (ids.length !== 1) throw new WorkflowError('Extend one image at a time.')
+        return answer(await studio.extend(session, ids[0]!, SIDES.find((side) => side === args.side) ?? 'around', callOf(exec)), 'Extending to', exec)
+      }
+      if (args.action === 'remove_background') return answer(await studio.cutout(session, ids, callOf(exec)), 'Started', exec)
+      if (args.action !== 'edit' && args.action !== 'combine') throw new WorkflowError('action must be edit, upscale, vary, finish, combine, extend or remove_background.')
       if (typeof args.change !== 'string' || args.change.trim() === '') throw new WorkflowError('Say what should change.')
       const id = typeof args.workflow === 'string' && args.workflow !== '' ? (await library.find(args.workflow)).id : undefined
+      if (args.action === 'combine') return answer(await studio.combine(session, ids, args.change.trim(), { workflow: id, callId: callOf(exec) }), 'Started', exec)
       const known = ids.some((one) => studio.promptOf(session, one) !== '')
       if (id === undefined && settings().editWorkflow === '' && known && await library.editor() === undefined && (typeof args.description !== 'string' || args.description.trim() === '')) {
         const fitting = await editors()
@@ -213,12 +226,12 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
     name: 'comfy_look',
     description: 'See finished images from this chat with your own eyes. Each one costs context, so use it only when the user asks for your opinion, or when you must see an image to answer.',
     host: 'independent',
-    parameters: { type: 'object', properties: { images: numbers } },
+    parameters: { type: 'object', properties: { images: numbers, closely: { type: 'boolean', description: 'Set it to judge small details, such as hands, faces in a crowd or writing. Otherwise you see a smaller copy, which costs about a quarter.' } } },
     output,
     async execute(args, exec) {
       if (settings().showImagesToModel === 'never') throw new WorkflowError('The user has turned off showing images to you. Ask them to describe the image instead.')
       const items = studio.resolve(sessionIdOf(exec.agent), args.images).slice(0, 8)
-      const { images, problem } = await show(items)
+      const { images, problem } = await show(items, args.closely === true)
       return { text: problem ?? `${list(items.map((item) => item.n))}, in order.`, images }
     },
   }, {
@@ -239,7 +252,9 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
           return `- ${item.name} (${USES[item.kind]}${item.id === chosen ? ', used now for new images' : ''}${item.id === editor ? ', used now for edits' : ''})${note === undefined ? '' : `: ${note}`}${models.length === 0 ? '' : `\n  Models: ${models.map(describeModel).join('; ')}`}`
         })
         const broken = all.filter((item) => item.problem !== undefined).map((item) => `- ${item.name}${item.id === chosen ? ' (chosen by the user for new images)' : ''}: ${item.problem}`)
-        return { text: [...lines, ...(broken.length === 0 ? [] : ['Cannot run now, do not use:', ...broken])].join('\n') }
+        await presets.ready
+        const saved = presets.all.map(({ name, kind, words }) => `- ${name} (${kind})${words === undefined ? '' : `: ${words.slice(0, 160)}`}`)
+        return { text: [...lines, ...(saved.length === 0 ? [] : ['Saved styles and characters, for "presets" in comfy_generate:', ...saved]), ...(broken.length === 0 ? [] : ['Cannot run now, do not use:', ...broken])].join('\n') }
       }
       const loaded = await library.load(args.workflow)
       const { analysis, titles, setup, name } = loaded

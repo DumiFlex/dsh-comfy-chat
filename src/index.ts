@@ -9,6 +9,7 @@ import { Library } from './host/library.ts'
 import { registerNotice } from './host/notice.ts'
 import { Previews } from './host/previews.ts'
 import { registerRoutes } from './host/routes.ts'
+import { Presets } from './host/presets.ts'
 import { Studio } from './host/studio.ts'
 import { makeTools } from './host/tools.ts'
 import { ID } from './wire.ts'
@@ -33,7 +34,8 @@ export function apply(ctx: Context, config?: Record<string, unknown>): void {
   })
   const dir = dataDir()
   const library = new Library(comfy, dir)
-  const studio = new Studio(comfy, library, settings, dir)
+  const presets = new Presets(comfy, dir)
+  const studio = new Studio(comfy, library, settings, dir, presets)
 
   ctx.effect(() => async () => { comfy.close(); await studio.close() }, `${ID}: ComfyUI connection`)
   // The settings page is ours; without this DSH would add a plain form of its own.
@@ -42,9 +44,9 @@ export function apply(ctx: Context, config?: Record<string, unknown>): void {
     settingsService?.configure?.({ auto: false }, (ctx as unknown as { fiber: unknown }).fiber)
   })
   const tools = (ctx as unknown as { tools: Tools }).tools
-  for (const tool of makeTools({ studio, library, settings, attachments: () => service<Attachments>(ctx, 'attachments') })) {
+  for (const tool of makeTools({ presets, studio, library, settings, attachments: () => service<Attachments>(ctx, 'attachments') })) {
     ctx.effect(() => tools.register(tool), `${ID}: ${tool.name}`)
   }
   registerNotice(ctx, studio)
-  registerRoutes(ctx, { comfy, studio, library, previews: new Previews(comfy) })
+  registerRoutes(ctx, { comfy, studio, library, presets, previews: new Previews(comfy) })
 }

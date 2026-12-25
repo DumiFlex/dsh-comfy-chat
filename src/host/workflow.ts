@@ -44,6 +44,13 @@ export interface Values {
   image?: string
   options?: Record<string, unknown>
   model?: string
+  /** Small and with fewer steps. */
+  draft?: boolean
+  /** What saved styles and characters add. */
+  words?: string
+  loras?: { name: string; strength: number }[]
+  /** Pictures of characters, for an edit model that draws them into something new. */
+  portraits?: { name: string; picture: string }[]
 }
 
 export class WorkflowError extends Error {}
@@ -248,7 +255,7 @@ function findModel(workflow: ApiWorkflow, info: ObjectInfo, sampler: string | un
 }
 
 const modelFiles = (workflow: ApiWorkflow, info: ObjectInfo, ref: SpotRef): string[] =>
-  (choicesOf(specOf(info, workflow, ref) ?? []) ?? []).filter((name): name is string => typeof name === 'string')
+  (choicesOf(specOf(info, workflow, ref) ?? []) ?? []).filter((name): name is string => typeof name === 'string' && !FINDER.test(name))
 
 function modelsOf(workflow: ApiWorkflow, info: ObjectInfo, ref: SpotRef, setup: WorkflowSetup): Models {
   const own = String(workflow[ref[0]]!.inputs[ref[1]])
@@ -299,15 +306,22 @@ export function chooseModel({ models }: Analysis, wanted: string | undefined, wo
   return hit
 }
 
+/** Where a number the sampler works with is written, closest to the sampler. */
+function nearest(workflow: ApiWorkflow, info: ObjectInfo, sampler: string, name: string): SpotRef | undefined {
+  for (const id of upstream(workflow, sampler)) {
+    const ref = name in workflow[id]!.inputs ? holder(workflow, info, [id, name], 'number') : undefined
+    if (ref !== undefined) return ref
+  }
+  return undefined
+}
+
 /** Steps and guidance are the two settings people adjust most. */
 function defaultOptions({ workflow, sampler }: Analysis, info: ObjectInfo): SpotRef[] {
   if (sampler === undefined) return []
   const out: SpotRef[] = []
   for (const name of ['steps', 'cfg', 'guidance']) {
-    for (const id of upstream(workflow, sampler)) {
-      const ref = name in workflow[id]!.inputs ? holder(workflow, info, [id, name], 'number') : undefined
-      if (ref !== undefined) { out.push(ref); break }
-    }
+    const ref = nearest(workflow, info, sampler, name)
+    if (ref !== undefined) out.push(ref)
   }
   return out
 }
@@ -364,16 +378,43 @@ export function checkOption(name: string, value: unknown, spec: unknown[] | unde
 /** Sizes are rounded to a multiple of 16, which image models need. */
 export const roundSize = (value: number): number => Math.min(4096, Math.max(64, Math.round(value / 16) * 16))
 
+/** Two fifths of the area is done in well under half the time. Much less, and models draw something else. */
+function draftSize(size: [number, number] | undefined): [number, number] | undefined {
+  if (size === undefined) return undefined
+  const area = size[0] * size[1]
+  const scale = Math.min(1, Math.sqrt(Math.max(area * 0.4, 448 * 448) / area))
+  return [size[0] * scale, size[1] * scale]
+}
+
+/** Puts LoRAs right behind the model, so that everything after it uses them. */
+function addLoras(workflow: ApiWorkflow, { model }: Analysis, info: ObjectInfo, loras: NonNullable<Values['loras']>): void {
+  let from = model?.[0]
+  const makes = from === undefined ? [] : info[workflow[from]!.class_type]?.output ?? []
+  const text = makes[1] === 'CLIP'
+  const type = text ? 'LoraLoader' : 'LoraLoaderModelOnly'
+  if (from === undefined || makes[0] !== 'MODEL' || info[type] === undefined) throw new WorkflowError('This workflow has no place for a LoRA.')
+  for (const { name, strength } of loras) {
+    const before = from
+    const id: string = add(workflow, type, { model: [before, 0], lora_name: name, strength_model: strength, ...(text ? { clip: [before, 1], strength_clip: strength } : {}) })
+    for (const [at, node] of Object.entries(workflow)) {
+      if (at === id) continue
+      for (const [input, value] of Object.entries(node.inputs)) if (isLink(value) && value[0] === before && (value[1] === 0 || (text && value[1] === 1))) node.inputs[input] = [id, value[1]]
+    }
+    from = id
+  }
+}
+
 /** The workflow for one image. */
 export function fill(analysis: Analysis, values: Values, info: ObjectInfo, titles: Record<string, string> = {}): ApiWorkflow {
   const workflow = structuredClone(analysis.workflow)
   const set = ([node, input]: SpotRef, value: unknown): void => { workflow[node]!.inputs[input] = value }
   if (values.prompt !== undefined) {
     if (analysis.prompt === undefined) throw new WorkflowError('This workflow has no place for a prompt. Choose it in the plugin settings.')
-    set(analysis.prompt, joined(analysis.start, values.prompt))
+    set(analysis.prompt, joined(analysis.start, joined(values.words, values.prompt)))
   }
   const model = values.model ?? analysis.models?.usual
   if (model !== undefined && analysis.model !== undefined && model !== analysis.models?.own) set(analysis.model, checkOption('model', model, specOf(info, workflow, analysis.model)))
+  if (values.loras !== undefined && values.loras.length > 0) addLoras(workflow, analysis, info, values.loras)
   if (analysis.negative !== undefined && (values.negative !== undefined || analysis.avoid !== undefined)) {
     const [node, input] = analysis.negative
     set(analysis.negative, joined(analysis.avoid ?? String(workflow[node]!.inputs[input] ?? ''), values.negative ?? ''))
@@ -382,15 +423,18 @@ export function fill(analysis: Analysis, values: Values, info: ObjectInfo, title
     if (analysis.image === undefined) throw new WorkflowError('This workflow does not load an image.')
     for (const ref of analysis.pictures) set(ref, values.image)
   }
-  if (values.width !== undefined && values.height !== undefined) {
-    for (const pair of analysis.sizes) { set(pair.width, roundSize(values.width)); set(pair.height, roundSize(values.height)) }
+  let size: [number, number] | undefined = values.width !== undefined && values.height !== undefined ? [values.width, values.height] : undefined
+  if (values.draft === true) size = draftSize(size ?? analysis.size)
+  if (size !== undefined) {
+    const [across, down] = size.map(roundSize) as [number, number]
+    for (const pair of analysis.sizes) { set(pair.width, across); set(pair.height, down) }
     if (analysis.sizeLinks !== undefined) {
       const [width, height] = analysis.sizeLinks.map((link) => link.join())
       for (const node of Object.values(workflow)) {
         for (const [name, value] of Object.entries(node.inputs)) {
           if (!isLink(value)) continue
-          if (value.join() === width) node.inputs[name] = roundSize(values.width)
-          else if (value.join() === height) node.inputs[name] = roundSize(values.height)
+          if (value.join() === width) node.inputs[name] = across
+          else if (value.join() === height) node.inputs[name] = down
         }
       }
     }
@@ -400,6 +444,12 @@ export function fill(analysis: Analysis, values: Values, info: ObjectInfo, title
     const ref = names.get(name)
     if (ref === undefined) throw new WorkflowError(`This workflow has no option "${name}". ${names.size === 0 ? 'It has no adjustable options.' : `Its options are: ${[...names.keys()].join(', ')}.`}`)
     set(ref, checkOption(name, value, specOf(info, workflow, ref)))
+  }
+  if (values.draft === true && analysis.sampler !== undefined) {
+    const at = nearest(workflow, info, analysis.sampler, 'steps')
+    const steps = at === undefined ? undefined : workflow[at[0]]!.inputs[at[1]]
+    // A model made for few steps falls apart with fewer.
+    if (at !== undefined && typeof steps === 'number' && steps > 12) set(at, Math.round(steps * 0.6))
   }
   for (const [node, input] of analysis.seeds) {
     const max = optionsOf(specOf(info, workflow, [node, input])).max
@@ -554,11 +604,52 @@ export function editWithMark(analysis: Analysis, filled: ApiWorkflow, image: str
   return workflow
 }
 
+/** Nodes that take any number of pictures, with the names of their places. */
+const GROWING: Record<string, { name: (at: number) => string; most: number }> = {
+  ReferenceMultiLatent: { name: (at) => `images.image${at}`, most: 9 },
+  TextEncodeQwenImageEditPlus: { name: (at) => `image${at + 1}`, most: 3 },
+}
+
+/** Gives each picture a place of its own, in this order, or returns nothing if the workflow cannot take so many. */
+export function withPictures(analysis: Analysis, filled: ApiWorkflow, pictures: string[]): ApiWorkflow | undefined {
+  const workflow = structuredClone(filled)
+  if (analysis.pictures.length >= pictures.length) {
+    pictures.forEach((picture, at) => { const [node, input] = analysis.pictures[at]!; workflow[node]!.inputs[input] = picture })
+    return workflow
+  }
+  const growing = Object.values(workflow).filter((node) => isLink(node.inputs[GROWING[node.class_type]?.name(0) ?? '']))
+  if (growing.length === 0 || growing.some((node) => GROWING[node.class_type]!.most < pictures.length)) return undefined
+  const [first] = growing[0]!.inputs[GROWING[growing[0]!.class_type]!.name(0)] as [string, number]
+  for (const [at, picture] of pictures.entries()) {
+    if (at === 0) continue
+    // Prepared the same way as the first one, for example scaled.
+    let place = add(workflow, 'LoadImage', { image: picture })
+    const before = workflow[first]!
+    if (before.class_type !== 'LoadImage' && isLink(before.inputs.image)) place = add(workflow, before.class_type, { ...before.inputs, image: [place, 0] })
+    for (const node of growing) node.inputs[GROWING[node.class_type]!.name(at)] = [place, 0]
+  }
+  return workflow
+}
+
 /** Edit models work at sizes of their own. This gives the result exactly the proportions of the picture it came from. */
 export function resized(analysis: Analysis, filled: ApiWorkflow, width: number, height: number): ApiWorkflow {
   const workflow = structuredClone(filled)
   const inputs = workflow[analysis.output]!.inputs
   inputs.images = [add(workflow, 'ImageScale', { image: inputs.images, upscale_method: 'lanczos', width, height, crop: 'disabled' }), 0]
+  return workflow
+}
+
+/** The picture gets more room, which the edit model fills. The picture itself is put back over the result. */
+export function extended(analysis: Analysis, filled: ApiWorkflow, image: string, room: { left: number; right: number; top: number; bottom: number }, width: number, height: number): ApiWorkflow {
+  const workflow = structuredClone(filled)
+  const wider = add(workflow, 'ImagePadForOutpaint', { image: [add(workflow, 'LoadImage', { image }), 0], ...room, feathering: Math.min(40, Math.round(Math.min(width, height) / 16)) })
+  const loaders = new Set(analysis.pictures.map(([id]) => id))
+  for (const id of Object.keys(filled)) {
+    for (const [name, value] of Object.entries(workflow[id]!.inputs)) if (isLink(value) && value[1] === 0 && loaders.has(value[0])) workflow[id]!.inputs[name] = [wider, 0]
+  }
+  const inputs = workflow[analysis.output]!.inputs
+  const made = add(workflow, 'ImageScale', { image: inputs.images, upscale_method: 'lanczos', width, height, crop: 'disabled' })
+  inputs.images = [add(workflow, 'ImageCompositeMasked', { destination: [wider, 0], source: [made, 0], x: 0, y: 0, resize_source: false, mask: [wider, 1] }), 0]
   return workflow
 }
 
@@ -572,7 +663,10 @@ const listed = (info: ObjectInfo, node: string, input: string): string[] => {
   return (spec === undefined ? [] : choicesOf(spec) ?? []).filter((name): name is string => typeof name === 'string')
 }
 
-export const checkpoints = (info: ObjectInfo): string[] => listed(info, FIRST_CHECKPOINT, 'ckpt_name')
+/** Lies among the checkpoints, but finds things instead of drawing them. */
+export const FINDER = /sam.?3/i
+export const checkpointFiles = (info: ObjectInfo): string[] => listed(info, FIRST_CHECKPOINT, 'ckpt_name')
+export const checkpoints = (info: ObjectInfo): string[] => checkpointFiles(info).filter((file) => !FINDER.test(file))
 export const upscalers = (info: ObjectInfo): string[] => listed(info, 'UpscaleModelLoader', 'model_name')
 
 /** The built-in text-to-image workflow, for a ComfyUI with a checkpoint but no saved workflow. */
@@ -591,6 +685,14 @@ export function starter(info: ObjectInfo, usual?: string): ApiWorkflow {
     7: { class_type: 'SaveImage', inputs: { images: ['6', 0], filename_prefix: 'dsh-comfy-chat/image' } },
   }
 }
+
+/** A copy with about a quarter of a megapixel, enough to see what a picture shows. */
+export const smaller = (info: ObjectInfo, image: string): ApiWorkflow => prune({
+  1: { class_type: 'LoadImage', inputs: { image } },
+  2: { class_type: 'ImageScaleToTotalPixels', inputs: { image: ['1', 0], upscale_method: 'lanczos', megapixels: SMALL, resolution_steps: 1 } },
+  3: { class_type: 'PreviewImage', inputs: { images: ['2', 0] } },
+}, info)
+export const SMALL = 0.25
 
 /** Twice the size, with an upscale model when ComfyUI has one. */
 export function upscaler(info: ObjectInfo, image: string, width: number, height: number): ApiWorkflow {

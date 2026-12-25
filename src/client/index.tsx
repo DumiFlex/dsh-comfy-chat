@@ -7,6 +7,7 @@ import { ID, TURN_KEY } from '../wire.ts'
 import { Gallery, type GalleryProps } from './gallery.tsx'
 import { Icon } from './icons.tsx'
 import { dictionaries, translator, type Key, type Translate } from './locales.ts'
+import { notify } from './notify.ts'
 import { mascots } from './mascots.ts'
 import { ImagePanel } from './panel.tsx'
 import { SettingsPage, type Form } from './settings.tsx'
@@ -14,6 +15,7 @@ import { Shelf } from './shelf.tsx'
 import { showImage } from './store.ts'
 import { CSS } from './styles.ts'
 import { Tray } from './tray.tsx'
+import { WishButton } from './wishes.tsx'
 
 export const inject = ['slots', 'locale', 'uiConversation', 'configForms']
 
@@ -75,8 +77,8 @@ export function apply(context: Context): void {
   let overlay: string | undefined
   const watchers = new Set<() => void>()
   const setOverlay = (session: string | undefined): void => { overlay = session; for (const watch of watchers) watch() }
-  const open = (session: string, image: string): void => {
-    showImage(session, image)
+  const open = (session: string, image: string, other?: string): void => {
+    showImage(session, image, other)
     try {
       const sidebar = ctx.get('sidebarRight')
       if (sidebar === undefined) throw new Error('no sidebar')
@@ -87,6 +89,8 @@ export function apply(context: Context): void {
   slot('conversation.chat.turnTail', { id: ID }, ({ t, ...props }: Omit<GalleryProps, 't' | 'open'> & { t: (key: Key) => string }) => <Gallery {...props} t={translator(t)} open={open} />)
   slot('conversation.input.dock', { id: ID, order: 50 }, ({ sessionId, t }: { sessionId: string; t: (key: Key) => string }) => <Tray sessionId={sessionId} t={translator(t)} open={open} />)
 
+  slot('conversation.input.left', { id: ID, order: 50 }, ({ sessionId, t }: { sessionId: string; t: (key: Key) => string }) => <WishButton sessionId={sessionId} t={translator(t)} show={open} />)
+
   /** Only chats that DSH still lists can be opened. */
   const visitor = (session: string): (() => void) | undefined => {
     const workspace = ctx.get('uiWorkspace')
@@ -94,6 +98,8 @@ export function apply(context: Context): void {
     return workspace === undefined || !listed ? undefined : () => { workspace.openSession(session) }
   }
   const translate = ctx.locale.bind(SPACE)
+
+  on('ready notice', () => notify(ctx.configForms.get(ID), translator(translate), (session) => { visitor(session)?.() }))
 
   // The entry in the left sidebar and the page it opens find each other by this id.
   slot('sidebar.panellist', { id: ID, order: 60, label: () => translate('shelf.title') }, ({ size }: { size?: number }) => <Icon name="images" size={size} />)

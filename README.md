@@ -21,9 +21,15 @@ Ask for a picture in the chat: *"four versions of a fox in the snow, wide format
 
 - **The images appear under the reply** and take shape while ComfyUI works. The chat is free in the meantime. Click one that is still being made to cancel only that one.
 - **Click images to pick them.** A bar on top of the message box then offers **Upscale**, **Variations** and **Edit**. These run directly in ComfyUI, without waiting for the chat model or using its tokens.
+- **The settings button in the message box** holds for the new images of this chat: their shape, number and model. **Drafts first** makes small, quick ones; pick the good ones and press **Finish**. With **Show me the prompt first** nothing runs until you have read the prompt, and you can change it.
+- **Combine** makes one new picture from the images you picked: *"the person from image 3 wears the coat from image 5"*. This needs an edit model.
+- **Styles and characters:** save words and a LoRA under a name in the settings, or keep an image as a character in the sidebar. Then ask for *"Mia on a beach, oil painting"*, or choose them with the settings button for the whole chat.
+- **The … on an image** has more: other images like it, a comparison with another one, copying the image or its prompt, downloading and hiding. In the sidebar you can also change the prompt and run it again.
 - **Or just say it:** *"make 2 and 3 bigger"*, *"this one, but at night"*. The chat model knows the numbers and what you picked. Several different pictures work in one go too: *"a fox, a cat and an owl, one picture each"*.
 - **Edit** opens the image beside the chat. Describe the change for the whole picture, or paint over an area: everything outside your mark stays exactly as it was. All versions stay available to go back to. For a marked area you choose whether to change what is there or to add something new.
+- **Ready-made fixes** in the sidebar: give a picture **More room**, remove its background, or mark a face or hand that went wrong and press **Repair this part**. Click on a thing or name it to mark it. Each shows up once ComfyUI has the model for it: an edit model, a background removal model such as BiRefNet, or SAM 3.
 - **Your own pictures work too.** Attach one and say what should happen to it.
+- **Open a picture**, in the settings button of the message box: choose a file from your computer. If ComfyUI made it, the picture brings its own workflow along, so you can make more like it or change its prompt.
 - **Images** in the left sidebar shows the finished images of all your chats, day by day. Search them, go back to their chat, download them, or delete them. Deleting removes the files too, so it needs ComfyUI on the same computer as DSH.
 
 The chat model does not see the images unless you ask it to look, because each one uses up some of its context. You can change that to always or never.
@@ -57,8 +63,11 @@ It never downloads anything. Without a complete set it repaints the picture from
 | API key name | empty | Name of a DSH credential or environment variable, for a ComfyUI behind a login |
 | New images, Edit, Upscale, Variations | automatic | Which workflow each one runs. For edits, automatic means an edit model if you have one |
 | Images per request | 4 | When you do not say how many |
+| Drafts first | off | New images start small and quick, to be finished later |
+| Show me the prompt first | off | Nothing runs until you agree |
 | Show images to the chat model | when you ask for it | Or always, or never |
 | Live previews | on | |
+| Tell me when images are ready | off | A notice from your browser or computer while you do something else |
 
 ## Good to know
 

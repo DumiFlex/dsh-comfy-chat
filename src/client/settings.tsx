@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { DEFAULTS, MAX_IMAGES, type Connection, type PromptStyle, type Settings, type Spot, type SpotView, type WorkflowDetail, type WorkflowSetup, type WorkflowSummary } from '../wire.ts'
 import { explain, workflowName, type Key, type Translate } from './locales.ts'
+import { allowed } from './notify.ts'
+import { PresetList } from './presets.tsx'
 import { call } from './store.ts'
 
 export interface Form {
@@ -11,7 +13,7 @@ export interface Form {
   set(field: string, value: unknown): Promise<boolean>
 }
 
-const Row = ({ title, hint, children, id }: { title: string; hint?: ReactNode; children: ReactNode; id?: string }): ReactNode => (
+export const Row = ({ title, hint, children, id }: { title: string; hint?: ReactNode; children: ReactNode; id?: string }): ReactNode => (
   <div className="dcc-setting">
     <div><label htmlFor={id} className="dcc-label">{title}</label>{hint !== undefined && <p className="dcc-hint">{hint}</p>}</div>
     <div className="dcc-control">{children}</div>
@@ -36,6 +38,7 @@ export function SettingsPage({ form, t }: { form: Form; t: Translate }): ReactNo
   const [refused, setRefused] = useState<string>()
   const [workflows, setWorkflows] = useState<WorkflowSummary[]>()
   const [connection, setConnection] = useState<Connection | 'testing'>()
+  const [blocked, setBlocked] = useState(false)
   const [freed, setFreed] = useState<string>()
   const ids = useId()
   const settings: Settings = { ...DEFAULTS, ...(snapshot.value as Partial<Settings> | undefined) }
@@ -100,6 +103,12 @@ export function SettingsPage({ form, t }: { form: Form; t: Translate }): ReactNo
             if (count >= 1 && count <= MAX_IMAGES) set('imagesPerRequest', count)
           }} />
         </Row>
+        <Row title={t('set.drafts')} hint={hint('draftsFirst', 'set.draftsHint')} id={`${ids}drafts`}>
+          <input id={`${ids}drafts`} type="checkbox" role="switch" className="dcc-switch" checked={settings.draftsFirst} disabled={locked} onChange={(event) => { set('draftsFirst', event.target.checked) }} />
+        </Row>
+        <Row title={t('set.check')} hint={hint('checkPrompt', 'set.checkHint')} id={`${ids}check`}>
+          <input id={`${ids}check`} type="checkbox" role="switch" className="dcc-switch" checked={settings.checkPrompt} disabled={locked} onChange={(event) => { set('checkPrompt', event.target.checked) }} />
+        </Row>
         <Row title={t('set.show')} hint={hint('showImagesToModel', 'set.showHint')} id={`${ids}show`}>
           <select id={`${ids}show`} value={settings.showImagesToModel} disabled={locked} onChange={(event) => { set('showImagesToModel', event.target.value as Settings['showImagesToModel']) }}>
             {(['ask', 'always', 'never'] as const).map((value) => <option key={value} value={value}>{t(`set.show.${value}`)}</option>)}
@@ -108,7 +117,15 @@ export function SettingsPage({ form, t }: { form: Form; t: Translate }): ReactNo
         <Row title={t('set.previews')} hint={hint('livePreviews', 'set.previewsHint')} id={`${ids}live`}>
           <input id={`${ids}live`} type="checkbox" role="switch" className="dcc-switch" checked={settings.livePreviews} disabled={locked} onChange={(event) => { set('livePreviews', event.target.checked) }} />
         </Row>
+        <Row title={t('set.notify')} hint={blocked ? <span className="dcc-bad" role="alert">{t('set.notifyBlocked')}</span> : hint('notify', 'set.notifyHint')} id={`${ids}notify`}>
+          <input id={`${ids}notify`} type="checkbox" role="switch" className="dcc-switch" checked={settings.notify} disabled={locked} onChange={(event) => {
+            const wanted = event.target.checked
+            // Browsers only ask the person right after a click.
+            void (wanted ? allowed() : Promise.resolve(true)).then((ok) => { setBlocked(!ok); if (ok) set('notify', wanted) })
+          }} />
+        </Row>
       </section>
+      <PresetList t={t} />
       <Setup workflows={workflows} refresh={refresh} t={t} />
     </div>
   )

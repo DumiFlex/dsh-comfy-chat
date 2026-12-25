@@ -21,9 +21,15 @@ Peça uma imagem no chat: *“quatro versões de uma raposa na neve, formato lar
 
 - **As imagens aparecem embaixo da resposta** e tomam forma enquanto o ComfyUI trabalha. Nesse meio-tempo, o chat fica livre. Clique em uma que ainda está sendo criada para cancelar só essa.
 - **Clique nas imagens para selecioná-las.** Uma barra acima da caixa de mensagem oferece então **Ampliar**, **Variações** e **Editar**. Elas rodam direto no ComfyUI, sem esperar pelo modelo do chat nem gastar os tokens dele.
+- **O botão de configurações da caixa de mensagem** vale para as novas imagens deste chat: formato, quantidade e modelo. **Rascunhos primeiro** cria imagens pequenas e rápidas; selecione as boas e clique em **Finalizar**. Com **Mostrar o prompt antes**, nada é executado até você lê-lo, e você pode alterá-lo.
+- **Combinar** cria uma nova imagem a partir das selecionadas: *"a pessoa da imagem 3 usa o casaco da imagem 5"*. Isso precisa de um modelo de edição.
+- **Estilos e personagens:** salve palavras e um LoRA com um nome nas configurações, ou guarde uma imagem como personagem na barra lateral. Depois peça *"Mia na praia, pintura a óleo"*, ou escolha-os com o botão de configurações para todo o chat.
+- **O menu … de cada imagem** oferece mais: outras imagens parecidas, comparar com outra, copiar a imagem ou o prompt, baixar e ocultar. Na barra lateral você também pode mudar o prompt e executar de novo.
 - **Ou simplesmente diga:** *“aumente a 2 e a 3”*, *“esta, mas à noite”*. O modelo do chat conhece os números e o que você selecionou. Também dá para pedir várias imagens diferentes de uma vez: *“uma raposa, um gato e uma coruja, uma imagem de cada”*.
 - **Editar** abre a imagem ao lado do chat. Descreva a mudança para a imagem toda ou pinte sobre uma área: tudo fora da sua marca fica exatamente como estava. Você pode voltar a qualquer versão. Em uma área marcada, você escolhe entre mudar o que está ali ou adicionar algo novo.
+- **Correções prontas** na barra lateral: dê **Mais espaço** a uma imagem, remova o fundo, ou marque um rosto ou uma mão que saiu errado e clique em **Reparar esta parte**. Para marcar algo, clique nele ou escreva o nome. Cada uma aparece quando o ComfyUI tem o modelo necessário: um modelo de edição, um de remoção de fundo como BiRefNet, ou SAM 3.
 - **Suas próprias imagens também funcionam.** Anexe uma e diga o que deve acontecer com ela.
+- **Abrir uma imagem**, no botão de configurações da caixa de mensagem: escolha um arquivo do seu computador. Se foi feita pelo ComfyUI, a imagem traz o próprio fluxo de trabalho, então dá para criar outras parecidas ou mudar o prompt.
 - **Imagens**, na barra lateral esquerda, mostra as imagens prontas de todos os seus chats, dia a dia. Você pode pesquisá-las, voltar ao chat delas, baixá-las ou excluí-las. A exclusão também apaga os arquivos, por isso o ComfyUI precisa rodar no mesmo computador que o DSH.
 
 O modelo do chat só vê as imagens se você pedir, porque cada uma ocupa parte do contexto dele. Você pode mudar isso para sempre ou nunca.
@@ -57,8 +63,11 @@ Ele nunca baixa nada. Sem um conjunto completo, repinta a imagem a partir de uma
 | Nome da chave de API | vazio | Nome de uma credencial do DSH ou de uma variável de ambiente, para um ComfyUI com login |
 | Novas imagens, Editar, Ampliar, Variações | automático | Qual fluxo de trabalho cada um executa. Na edição, automático significa um modelo de edição, se você tiver um |
 | Imagens por pedido | 4 | Quando você não diz quantas |
+| Rascunhos primeiro | desligado | As novas imagens começam pequenas e rápidas, para finalizar depois |
+| Mostrar o prompt antes | desligado | Nada é executado até você aceitar |
 | Mostrar as imagens ao modelo do chat | quando você pedir | Ou sempre, ou nunca |
 | Prévias ao vivo | ativado | |
+| Avisar quando as imagens estiverem prontas | desligado | Um aviso do navegador ou do computador enquanto você faz outra coisa |
 
 ## Bom saber
 

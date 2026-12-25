@@ -2,7 +2,7 @@
 // often while images are being made and rarely otherwise.
 
 import { useCallback, useSyncExternalStore } from 'react'
-import { ROUTE, type Action, type ImageView, type SessionView, type ShelfImage, type ShelfView, type Status } from '../wire.ts'
+import { ROUTE, type Action, type ImageView, type SessionView, type ShelfImage, type ShelfView, type Status, type Wishes } from '../wire.ts'
 
 export interface ChatState { view: SessionView | undefined; error: string | undefined; busy: boolean }
 
@@ -100,6 +100,18 @@ class Chat {
 
   pick(toggle: string | null): Promise<boolean> { return this.#post('pick', { toggle }) }
   cancel(image: string): Promise<boolean> { return this.#post('cancel', { image }) }
+  hide(image: string): Promise<boolean> { return this.#post('hide', { image }) }
+  wish(wishes: Wishes): Promise<boolean> { return this.#post('wish', { wishes }) }
+  /** Without prompts the images are not made. */
+  approve(group: string, prompts?: string[]): Promise<boolean> { return this.#post('approve', { group, prompts }) }
+  /** Hands over a picture from the user's computer. */
+  async open(name: string, picture: string): Promise<{ image: string; reason?: string }> {
+    const { view, ...opened } = await call<{ image: string; reason?: string; view: SessionView }>('open', { session: this.#id, name, picture })
+    this.#take(view)
+    return opened
+  }
+  /** Something went wrong in the browser itself. */
+  fail(error: string): void { this.#set({ error }) }
   dismiss(): void { this.#set({ error: undefined }) }
 
   /** Returns the group the action made, so the caller can bring it into view. */
@@ -129,7 +141,19 @@ export function useChat(id: string): ChatState & { chat: Chat } {
 export const imageUrl = (image: { id: string; status?: Status; preview?: number }, small: boolean): string =>
   (image.status ?? 'done') === 'done' ? `${ROUTE}/image?id=${image.id}${small ? '&small' : ''}` : `${ROUTE}/image?id=${image.id}&preview=${image.preview ?? 0}`
 
-export const downloadUrl = (image: { id: string; n: number }): string => `${ROUTE}/image?id=${image.id}&download=image-${image.n}.png`
+/** The DSH side names the files after what the images show. */
+export const downloadUrl = (image: { id: string }): string => `${ROUTE}/image?id=${image.id}&download`
+export const downloadAllUrl = (ids: string[]): string => (ids.length === 1 ? downloadUrl({ id: ids[0]! }) : `${ROUTE}/images?ids=${ids.join()}`)
+
+/** Only the file name tells models apart; folders and endings take up room. */
+export const short = (model: string): string => model.replace(/^.*[\\/]/, '').replace(/\.\w+$/, '')
+
+/** The image people most likely want to compare this one with: what it was made from, or its neighbour. */
+export function counterpart(images: ImageView[], image: ImageView): ImageView | undefined {
+  const done = images.filter((one) => one.status === 'done')
+  const at = done.findIndex((one) => one.id === image.id)
+  return done.find((one) => one.id === image.from) ?? done[at - 1] ?? done.find((one) => one.id !== image.id)
+}
 
 export const allImages = (view: SessionView | undefined): ImageView[] =>
   view === undefined ? [] : [...view.sources, ...view.groups.flatMap((group) => group.images)]
@@ -182,6 +206,8 @@ class Shelf {
   }
 
   /** Returns how many files had to stay, or undefined when nothing could be tried. */
+  fail(error: string): void { this.#set({ error }) }
+
   async discard(images: string[]): Promise<number | undefined> {
     try {
       const { kept } = await call<{ kept: number }>('discard', { images })
@@ -197,11 +223,12 @@ export const shelf = new Shelf()
 export const useShelf = (): Shelf['state'] => useSyncExternalStore(shelf.subscribe, () => shelf.state, () => shelf.state)
 
 /** Which image the panel shows, for each chat. */
-const shown = new Map<string, string>()
+export interface Shown { image: string; /** The other image next to it, while two are compared. */ other?: string }
+const shown = new Map<string, Shown>()
 const watchers = new Set<() => void>()
-export const showImage = (session: string, image: string): void => { shown.set(session, image); for (const watch of watchers) watch() }
+export const showImage = (session: string, image: string, other?: string): void => { shown.set(session, { image, other }); for (const watch of watchers) watch() }
 const watchShown = (listener: () => void): (() => void) => { watchers.add(listener); return () => { watchers.delete(listener) } }
-export const useShownImage = (session: string): string | undefined => useSyncExternalStore(watchShown, () => shown.get(session), () => shown.get(session))
+export const useShownImage = (session: string): Shown | undefined => useSyncExternalStore(watchShown, () => shown.get(session), () => shown.get(session))
 
 /** Scrolls to a group once it is on the page. */
 export function reveal(group: string | undefined): void {

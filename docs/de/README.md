@@ -21,9 +21,15 @@ Bitten Sie im Chat um ein Bild: *„vier Versionen von einem Fuchs im Schnee, Br
 
 - **Die Bilder erscheinen unter der Antwort** und entstehen dort, während ComfyUI arbeitet. Der Chat ist in der Zwischenzeit frei. Klicken Sie auf ein Bild, das noch entsteht, um nur dieses abzubrechen.
 - **Klicken Sie auf Bilder, um sie auszuwählen.** Eine Leiste über dem Nachrichtenfeld bietet dann **Hochskalieren**, **Varianten** und **Bearbeiten** an. Das läuft direkt in ComfyUI, ohne auf das Chat-Modell zu warten oder seine Token zu verbrauchen.
+- **Der Einstellungsknopf im Nachrichtenfeld** gilt für die neuen Bilder dieses Chats: Format, Anzahl und Modell. **Zuerst Entwürfe** erstellt sie klein und schnell; wählen Sie die guten aus und klicken Sie auf **Fertigstellen**. Mit **Prompt vorher zeigen** startet nichts, bevor Sie den Prompt gelesen haben, und Sie können ihn ändern.
+- **Kombinieren** macht aus den ausgewählten Bildern ein neues: *„Die Person aus Bild 3 trägt den Mantel aus Bild 5“*. Dafür braucht es ein Bearbeitungsmodell.
+- **Stile und Figuren:** Speichern Sie Wörter und ein LoRA unter einem Namen in den Einstellungen, oder behalten Sie ein Bild in der Seitenleiste als Figur. Bitten Sie dann um *„Mia am Strand, als Ölgemälde“*, oder wählen Sie sie mit dem Einstellungsknopf für den ganzen Chat.
+- **Das … an einem Bild** bietet mehr: ähnliche Bilder, den Vergleich mit einem anderen, Bild oder Prompt kopieren, herunterladen und ausblenden. In der Seitenleiste können Sie auch den Prompt ändern und ihn noch einmal ausführen.
 - **Oder sagen Sie es einfach:** *„mach 2 und 3 größer“*, *„dieses, aber bei Nacht“*. Das Chat-Modell kennt die Nummern und Ihre Auswahl. Auch mehrere verschiedene Bilder gehen auf einmal: *„ein Fuchs, eine Katze und eine Eule, je ein Bild“*.
 - **Bearbeiten** öffnet das Bild neben dem Chat. Beschreiben Sie die Änderung für das ganze Bild, oder malen Sie über einen Bereich: Alles außerhalb Ihrer Markierung bleibt genau, wie es war. Sie können zu jeder Version zurückkehren. Bei einem markierten Bereich wählen Sie, ob sich dort etwas ändern oder etwas Neues hinzukommen soll.
+- **Fertige Korrekturen** in der Seitenleiste: Geben Sie einem Bild **Mehr Umgebung**, entfernen Sie den Hintergrund, oder markieren Sie ein misslungenes Gesicht oder eine Hand und klicken Sie auf **Stelle reparieren**. Zum Markieren klicken Sie etwas an oder nennen es. Jede erscheint, sobald ComfyUI das passende Modell hat: ein Bearbeitungsmodell, ein Modell zum Freistellen wie BiRefNet oder SAM 3.
 - **Ihre eigenen Bilder gehen auch.** Hängen Sie eines an und sagen Sie, was damit geschehen soll.
+- **Bild öffnen**, im Einstellungsknopf des Nachrichtenfelds: Wählen Sie eine Datei von Ihrem Computer aus. Stammt das Bild von ComfyUI, bringt es seinen eigenen Workflow mit. Sie können dann ähnliche erstellen oder den Prompt ändern.
 - **Bilder** in der linken Seitenleiste zeigt die fertigen Bilder aus allen Ihren Chats, Tag für Tag. Sie können sie durchsuchen, zu ihrem Chat zurückgehen, sie herunterladen oder löschen. Beim Löschen verschwinden auch die Dateien, deshalb muss ComfyUI dafür auf demselben Computer wie DSH laufen.
 
 Das Chat-Modell sieht die Bilder nur, wenn Sie es darum bitten, weil jedes etwas von seinem Kontext verbraucht. Sie können das auf immer oder nie umstellen.
@@ -57,8 +63,11 @@ Es lädt nie etwas herunter. Ohne vollständigen Satz malt es das Bild nach eine
 | Name des API-Schlüssels | leer | Name eines DSH-Zugangs oder einer Umgebungsvariable, für ein ComfyUI mit Anmeldung |
 | Neue Bilder, Bearbeiten, Hochskalieren, Varianten | automatisch | Welchen Workflow jede davon ausführt. Beim Bearbeiten heißt automatisch: ein Bearbeitungsmodell, falls Sie eines haben |
 | Bilder pro Anfrage | 4 | Wenn Sie keine Anzahl nennen |
+| Zuerst Entwürfe | aus | Neue Bilder entstehen zuerst klein und schnell und werden später fertiggestellt |
+| Prompt vorher zeigen | aus | Es startet erst, wenn Sie zustimmen |
 | Dem Chat-Modell Bilder zeigen | wenn Sie darum bitten | Oder immer, oder nie |
 | Live-Vorschau | an | |
+| Melden, wenn Bilder fertig sind | aus | Eine Mitteilung des Browsers oder Computers, während Sie etwas anderes tun |
 
 ## Gut zu wissen
 

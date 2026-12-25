@@ -38,4 +38,4 @@ export function explain(message: string, t: Translate): string {
 }
 
 /** The workflow that comes with the plugin has no name of its own; the others keep theirs. */
-export const workflowName = (name: string, t: Translate): string => (name === en['set.builtInName'] ? t('set.builtInName') : name)
+export const workflowName = (name: string, t: Translate): string => (name === en['set.builtInName'] ? t('set.builtInName') : name === en['set.pictureName'] ? t('set.pictureName') : name)

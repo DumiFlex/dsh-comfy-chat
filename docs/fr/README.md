@@ -21,9 +21,15 @@ Demandez une image dans le chat : *« quatre versions d’un renard dans la ne
 
 - **Les images apparaissent sous la réponse** et prennent forme pendant que ComfyUI travaille. Le chat reste libre pendant ce temps. Cliquez sur une image en cours de création pour annuler seulement celle-là.
 - **Cliquez sur des images pour les sélectionner.** Une barre au-dessus de la zone de message propose alors **Agrandir**, **Variantes** et **Modifier**. Ces actions s’exécutent directement dans ComfyUI, sans attendre le modèle du chat ni consommer ses tokens.
+- **Le bouton de réglages de la zone de message** vaut pour les nouvelles images de ce chat : format, nombre et modèle. **D’abord des brouillons** en crée de petites, rapidement ; sélectionnez les bonnes et appuyez sur **Finaliser**. Avec **Me montrer d’abord le prompt**, rien ne démarre avant que vous l’ayez lu, et vous pouvez le modifier.
+- **Combiner** crée une nouvelle image à partir de celles que vous avez sélectionnées : *« la personne de l’image 3 porte le manteau de l’image 5 »*. Il faut pour cela un modèle d’édition.
+- **Styles et personnages :** enregistrez des mots et un LoRA sous un nom dans les réglages, ou gardez une image comme personnage dans la barre latérale. Demandez ensuite *« Mia à la plage, peinture à l’huile »*, ou choisissez-les avec le bouton de réglages pour tout le chat.
+- **Le menu … d’une image** propose plus : d’autres images semblables, une comparaison avec une autre, la copie de l’image ou de son prompt, le téléchargement et le masquage. Dans la barre latérale, vous pouvez aussi changer le prompt et relancer.
 - **Ou dites-le simplement :** *« agrandis la 2 et la 3 »*, *« celle-ci, mais de nuit »*. Le modèle du chat connaît les numéros et votre sélection. Vous pouvez aussi demander plusieurs images différentes d’un coup : *« un renard, un chat et une chouette, une image chacun »*.
 - **Modifier** ouvre l’image à côté du chat. Décrivez le changement pour toute l’image, ou peignez sur une zone : tout ce qui est en dehors de votre marque reste exactement comme avant. Vous pouvez revenir à n’importe quelle version. Pour une zone marquée, vous choisissez de changer ce qui s’y trouve ou d’y ajouter quelque chose.
+- **Des retouches toutes prêtes** dans la barre latérale : donnez **Plus d’espace** à une image, supprimez son arrière-plan, ou marquez un visage ou une main ratés et cliquez sur **Réparer cette partie**. Pour marquer un élément, cliquez dessus ou nommez-le. Chacune apparaît quand ComfyUI a le modèle nécessaire : un modèle d’édition, un modèle de suppression d’arrière-plan comme BiRefNet, ou SAM 3.
 - **Vos propres images conviennent aussi.** Joignez-en une et dites ce qu’il faut en faire.
+- **Ouvrir une image**, dans le bouton de réglages de la zone de message : choisissez un fichier de votre ordinateur. Si ComfyUI l’a créée, l’image apporte son propre workflow : vous pouvez en faire d’autres semblables ou changer son prompt.
 - **Images**, dans la barre latérale gauche, montre les images terminées de tous vos chats, jour par jour. Vous pouvez les rechercher, revenir à leur chat, les télécharger ou les supprimer. La suppression efface aussi les fichiers : ComfyUI doit donc fonctionner sur le même ordinateur que DSH.
 
 Le modèle du chat ne voit les images que si vous le lui demandez, car chacune occupe une partie de son contexte. Vous pouvez choisir toujours ou jamais à la place.
@@ -57,8 +63,11 @@ Il ne télécharge jamais rien. Sans jeu complet, il repeint l’image à partir
 | Nom de la clé API | vide | Nom d’un identifiant DSH ou d’une variable d’environnement, pour un ComfyUI protégé par une connexion |
 | Nouvelles images, Modifier, Agrandir, Variantes | automatique | Le workflow que chacun exécute. Pour la modification, automatique signifie un modèle d’édition si vous en avez un |
 | Images par demande | 4 | Quand vous ne précisez pas combien |
+| D’abord des brouillons | désactivé | Les nouvelles images sont d’abord petites et rapides, à finaliser ensuite |
+| Me montrer d’abord le prompt | désactivé | Rien ne démarre sans votre accord |
 | Montrer les images au modèle du chat | quand vous le demandez | Ou toujours, ou jamais |
 | Aperçus en direct | activé | |
+| Me prévenir quand les images sont prêtes | désactivé | Une notification du navigateur ou de l’ordinateur pendant que vous faites autre chose |
 
 ## Bon à savoir
 

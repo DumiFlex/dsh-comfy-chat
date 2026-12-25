@@ -5,21 +5,24 @@ import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { crc32 } from 'node:zlib'
 import { afterEach, beforeEach, test } from 'node:test'
 import { Comfy, readHistory } from '../src/host/comfy.ts'
 import { readSettings } from '../src/host/config.ts'
 import { editors } from '../src/host/editors.ts'
-import { readPicture } from '../src/host/files.ts'
-import { markedPrompt } from '../src/host/editors.ts'
+import { readPicture, workflowIn, zip } from '../src/host/files.ts'
+import { markedPrompt, pointed } from '../src/host/editors.ts'
 import { Library, safeName } from '../src/host/library.ts'
+import { Presets } from '../src/host/presets.ts'
 import { registerNotice } from '../src/host/notice.ts'
 import { formatFor, Previews } from '../src/host/previews.ts'
+import { dictionaries, explain, translator } from '../src/client/locales.ts'
 import { handle, hostAllowed } from '../src/host/routes.ts'
-import { Studio, without } from '../src/host/studio.ts'
+import { fileName, Studio, without } from '../src/host/studio.ts'
 import { makeTools, readSource } from '../src/host/tools.ts'
 import { ROUTE, type SessionView } from '../src/wire.ts'
 import { looksTagged, starter, styleOf } from '../src/host/workflow.ts'
-import { fakeComfy, objectInfo, png, withFiles, type FakeComfy } from './fake-comfy.ts'
+import { fakeComfy, objectInfo, png, withFiles, withTools, type FakeComfy } from './fake-comfy.ts'
 
 let fake: FakeComfy
 let dir: string
@@ -27,6 +30,7 @@ let config: Record<string, unknown>
 let comfy: Comfy
 let library: Library
 let studio: Studio
+let presets: Presets
 let key: string | undefined
 const HOME = process.env.DSH_HOME
 
@@ -34,7 +38,8 @@ const settings = () => readSettings(config)
 function start(): void {
   comfy = new Comfy({ baseUrl: () => settings().baseUrl, apiKey: async () => key, onEvent: (event) => { studio.onEvent(event) } })
   library = new Library(comfy, dir)
-  studio = new Studio(comfy, library, settings, dir)
+  presets = new Presets(comfy, dir)
+  studio = new Studio(comfy, library, settings, dir, presets)
 }
 beforeEach(async () => {
   fake = await fakeComfy()
@@ -62,7 +67,7 @@ async function finish(...numbers: number[]): Promise<void> {
   }
   await studio.settled('s', numbers, AbortSignal.timeout(5000))
 }
-const tool = (name: string) => makeTools({ studio, library, settings, attachments: () => ({ saveImage: async ({ data, mediaType }) => ({ attachmentId: 'a', mediaType, bytes: data.length, width: 1, height: 1 }) }) }).find((one) => one.name === name)!
+const tool = (name: string) => makeTools({ studio, library, presets, settings, attachments: () => ({ saveImage: async ({ data, mediaType }) => ({ attachmentId: 'a', mediaType, bytes: data.length, width: 1, height: 1 }) }) }).find((one) => one.name === name)!
 const exec = (cwd?: string) => ({ callId: 'c2', agent: { id: 's', session: { id: 's', header: { cwd } } }, signal: AbortSignal.timeout(5000) })
 
 test('generate: one job for each image, seeds count up, done images have a file and a size', async () => {
@@ -260,7 +265,7 @@ test('small pictures are made once, in the fast format, and only as many are kep
 })
 
 test('addresses: other sites cannot press buttons, the browser gets images but no ComfyUI address', async () => {
-  const server = createServer((req, res) => { void handle({ get: () => undefined } as never, { comfy, studio, library, previews: new Previews(comfy) }, req, res) })
+  const server = createServer((req, res) => { void handle({ get: () => undefined } as never, { comfy, studio, library, presets, previews: new Previews(comfy) }, req, res) })
   await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done) })
   const port = (server.address() as AddressInfo).port
   const ask = (path: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) => new Promise<{ status: number; headers: Record<string, unknown>; text: string }>((done, fail) => {
@@ -282,13 +287,21 @@ test('addresses: other sites cannot press buttons, the browser gets images but n
     assert.ok(!view.text.includes(fake.url))
     const { groups, revision } = JSON.parse(view.text) as SessionView
     assert.deepEqual(JSON.parse((await ask(`session?id=s&revision=${revision}`)).text), { revision })
-    const image = await ask(`image?id=${groups[0]!.images[0]!.id}&download=a"b.png`)
-    assert.deepEqual([image.status, image.headers['content-type'], image.headers['content-disposition']], [200, 'image/png', 'attachment; filename="a_b.png"'])
+    const image = await ask(`image?id=${groups[0]!.images[0]!.id}&download`)
+    assert.deepEqual([image.status, image.headers['content-type'], image.headers['content-disposition']], [200, 'image/png', `attachment; filename="fox-1.png"; filename*=UTF-8''fox-1.png`])
+    const both = await ask(`images?ids=${groups[0]!.images[0]!.id},nope`)
+    assert.deepEqual([both.status, both.headers['content-type'], both.text.slice(0, 2)], [200, 'application/zip', 'PK'])
+    assert.equal((await ask('images?ids=nope')).status, 404)
     assert.equal((await ask('image?id=nope')).status, 404)
     const picked = await ask('pick', { method: 'POST', headers: json, body: JSON.stringify({ session: 's', toggle: groups[0]!.images[0]!.id }) })
     assert.equal(JSON.parse(picked.text).picks.length, 1)
     const acted = await ask('act', { method: 'POST', headers: json, body: JSON.stringify({ session: 's', action: 'upscale' }) })
     assert.equal(JSON.parse(acted.text).groups[1].kind, 'upscale')
+    const more = await ask('act', { method: 'POST', headers: json, body: JSON.stringify({ session: 's', action: 'again', image: groups[0]!.images[0]!.id, prompt: 'a red fox', sameSeed: true }) })
+    assert.equal(JSON.parse(more.text).groups[2].images.length, 1)
+    assert.match(studio.briefing('s')!.text, /made 3 from 1 again, with the prompt "a red fox"/)
+    const hidden = await ask('hide', { method: 'POST', headers: json, body: JSON.stringify({ session: 's', image: groups[0]!.images[0]!.id }) })
+    assert.equal(JSON.parse(hidden.text).groups[0].images[0].hidden, true)
     assert.equal((await ask('act', { method: 'POST', headers: json, body: JSON.stringify({ session: 's', action: 'upscale' }) })).status, 422)
   } finally { server.close() }
 })
@@ -507,4 +520,481 @@ test('several different pictures come from one request, each with its own prompt
   assert.deepEqual(images().map(({ prompt }) => prompt), ['a fox', 'a cat', 'an owl'])
   assert.equal(studio.view('s').groups.length, 1)
   await assert.rejects(tool('comfy_generate').execute({ prompts: ['a', 'b', 'c'], count: 6 }, exec()), /At most 16 images/)
+})
+
+test('more like this: new images from the same settings, or the same seed with another prompt', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1, seed: 7, width: 768, height: 512 })
+  await finish(1)
+  const { id } = images()[0]!
+  assert.equal(images()[0]!.again, true)
+  const { numbers } = await studio.again('s', id, {})
+  assert.deepEqual(numbers, [2, 3])
+  const job = (at: number) => fake.jobs[at]!.workflow
+  assert.deepEqual([job(1)['2']!.inputs.text, job(1)['4']!.inputs.width], ['a fox', 768])
+  assert.ok(new Set(fake.jobs.map(({ workflow }) => workflow['5']!.inputs.seed)).size === 3)
+  await studio.again('s', id, { prompt: 'a red fox', sameSeed: true })
+  assert.deepEqual([fake.jobs.length, job(3)['2']!.inputs.text, job(3)['5']!.inputs.seed], [4, 'a red fox', 7])
+  const groups = studio.view('s').groups
+  assert.deepEqual(groups.map(({ kind, callId, sources, change }) => [kind, callId, sources, change]), [['generate', 'c1', [], undefined], ['again', 'c1', [1], undefined], ['again', 'c1', [1], 'a red fox']])
+  assert.deepEqual([images()[3]!.kind, images()[3]!.from], ['generate', undefined], 'a new image, not another version of the old one')
+  const own = await studio.bring('s', 'me.png', 'me.png', png(64, 64))
+  await assert.rejects(studio.again('s', own, {}), /not known how it was made/)
+})
+
+test('hidden images leave the picks, stay usable by number, and can come back', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a fox' })
+  await finish(1, 2)
+  const { id } = images()[0]!
+  studio.pick('s', id)
+  studio.hide('s', id)
+  assert.deepEqual([images()[0]!.hidden, studio.view('s').picks], [true, []])
+  assert.equal(studio.resolve('s', [1])[0]!.n, 1)
+  studio.hide('s', id)
+  assert.equal(images()[0]!.hidden, undefined)
+})
+
+test('files are named after what the image shows', () => {
+  const name = (prompt: string, kind = 'generate') => fileName({ prompt, kind: kind as 'generate', n: 3 }, 'image/png')
+  assert.equal(name('A red bicycle, leaning on the wall of a house'), 'red-bicycle-leaning-wall-3.png')
+  assert.equal(name('a red bicycle', 'edit'), 'red-bicycle-3-edited.png')
+  assert.equal(name('ein grüner Vogel', 'upscale'), 'ein-grüner-vogel-3-upscaled.png')
+  assert.equal(name('雪の中の狐', 'variation'), '雪の中の狐-3-variation.png')
+  assert.equal(name('../..\\con:*?"'), 'con-3.png')
+  assert.equal(name(''), 'image-3.png')
+  assert.ok(name('x'.repeat(300)).length < 60)
+  assert.equal(fileName({ prompt: 'a fox', kind: 'generate', n: 1 }, 'image/jpeg'), 'fox-1.jpg')
+})
+
+test('several files travel as one zip that ordinary tools can open', () => {
+  const bytes = zip([{ name: 'füchse-1.png', bytes: Buffer.from('one') }, { name: 'b.png', bytes: Buffer.from('second file') }])
+  // Read the way an unpacker does: from the end record to the directory to each file.
+  const end = bytes.length - 22
+  assert.equal(bytes.readUInt32LE(end), 0x06054b50)
+  let at = bytes.readUInt32LE(end + 16)
+  const files: [string, string][] = []
+  for (let left = bytes.readUInt16LE(end + 10); left > 0; left--) {
+    assert.equal(bytes.readUInt32LE(at), 0x02014b50)
+    const [crc, size, length, local] = [bytes.readUInt32LE(at + 16), bytes.readUInt32LE(at + 24), bytes.readUInt16LE(at + 28), bytes.readUInt32LE(at + 42)]
+    const start = local + 30 + bytes.readUInt16LE(local + 26)
+    const body = bytes.subarray(start, start + size)
+    assert.equal(crc32(body), crc)
+    files.push([bytes.toString('utf8', at + 46, at + 46 + length), body.toString()])
+    at += 46 + length
+  }
+  assert.deepEqual(files, [['füchse-1.png', 'one'], ['b.png', 'second file']])
+})
+
+test('set at the message box: used for new images unless the request says otherwise, and told to the model once', async () => {
+  await library.configure('built-in', { models: [{ name: 'photo.safetensors' }] })
+  studio.wish('s', { shape: 'tall', count: 3, model: 'photo.safetensors' })
+  assert.deepEqual(studio.view('s').wishes, { shape: 'tall', count: 3, model: 'photo.safetensors' })
+  const news = studio.briefing('s')!
+  assert.match(news.text, /set at the message box for new images: 9:16, 3 images, the model photo\..*leave out/i)
+  news.seen()
+  assert.equal(studio.briefing('s'), undefined)
+  await studio.generate('s', 'c1', { prompt: 'a fox' })
+  const { width, height } = fake.jobs[0]!.workflow['4']!.inputs as { width: number; height: number }
+  assert.equal(fake.jobs.length, 3)
+  assert.equal(fake.jobs[0]!.workflow['1']!.inputs.ckpt_name, 'photo.safetensors')
+  assert.ok(Math.abs(width / height - 9 / 16) < 0.03 && Math.abs(width * height - 512 * 512) < 20_000, `${width} x ${height}`)
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1, width: 512, height: 512, models: ['base'] })
+  assert.deepEqual([fake.jobs.length, fake.jobs[3]!.workflow['4']!.inputs.width, fake.jobs[3]!.workflow['1']!.inputs.ckpt_name], [4, 512, 'base.safetensors'])
+  studio.wish('s', { shape: 'nonsense', count: 900 } as never)
+  assert.deepEqual(studio.view('s').wishes, {})
+  assert.match(studio.briefing('s')!.text, /nothing special is set/i)
+})
+
+test('drafts are small and quick, and a picked one is finished from its own picture', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 2, drafts: true, width: 1024, height: 1024 })
+  const inputs = (at: number, node: string) => fake.jobs.at(at)!.workflow[node]!.inputs
+  assert.deepEqual([inputs(0, '4').width, inputs(0, '5').steps], [640, 15])
+  await finish(1, 2)
+  assert.equal(images()[0]!.draft, true)
+  await studio.finish('s', [images()[0]!.id])
+  const job = fake.jobs.at(-1)!.workflow
+  assert.deepEqual([job['5']!.inputs.steps, job['5']!.inputs.denoise], [25, 0.45])
+  const source = Object.values(job).find((node) => node.class_type === 'LoadImage')!
+  assert.equal(source.inputs.image, 'job-1.png [output]')
+  assert.ok(Object.values(job).some((node) => node.class_type === 'ImageScaleToTotalPixels' && node.inputs.megapixels === 1))
+  await finish(3)
+  const last = images().at(-1)!
+  assert.deepEqual([last.kind, last.draft, last.from], ['finish', undefined, images()[0]!.id])
+  await assert.rejects(studio.finish('s', [last.id]), /not a draft/)
+  config.draftsFirst = true
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1, width: 1024, height: 1024 })
+  assert.equal(inputs(-1, '4').width, 640)
+  studio.wish('s', { drafts: false })
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1, width: 1024, height: 1024 })
+  assert.equal(inputs(-1, '4').width, 1024)
+})
+
+test('prompt check: nothing runs before the user agrees, and what they wrote is used', async () => {
+  studio.wish('s', { check: true })
+  const made = await tool('comfy_generate').execute({ prompts: ['a fox', 'a cat'], count: 2 }, exec()) as { text: string }
+  assert.match(made.text, /Nothing runs yet.*reads the prompt first/)
+  assert.equal(fake.jobs.length, 0)
+  const [group] = studio.view('s').groups
+  assert.deepEqual([group!.asking, group!.images.map(({ status }) => status)], [['a fox', 'a cat'], ['asking', 'asking', 'asking', 'asking']])
+  assert.throws(() => studio.resolve('s', [1]), /waiting for the user/)
+  await studio.approve('s', group!.id, ['a red fox', 'a cat'])
+  assert.deepEqual(fake.jobs.map(({ workflow }) => workflow['2']!.inputs.text), ['a red fox', 'a red fox', 'a cat', 'a cat'])
+  assert.deepEqual([studio.view('s').groups[0]!.asking, images()[0]!.prompt, images()[0]!.status], [undefined, 'a red fox', 'queued'])
+  await tool('comfy_generate').execute({ prompt: 'a dog', count: 1 }, exec())
+  await studio.approve('s', studio.view('s').groups[1]!.id, undefined)
+  assert.equal(studio.view('s').groups.length, 1, 'declined: the empty places go away')
+  assert.equal(fake.jobs.length, 4)
+})
+
+test('time left comes from how long images like these took, and other programs come first', async (t) => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const group = () => studio.view('s').groups.at(-1)!
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1 })
+  assert.deepEqual([group().left, group().others], [undefined, undefined], 'nothing to go by yet')
+  studio.onEvent({ type: 'progress', prompt: 'job-1', value: 0.1 })
+  now += 20_000
+  await finish(1)
+  assert.equal(group().left, undefined)
+  await studio.generate('s', 'c2', { prompt: 'a cat', count: 3 })
+  assert.equal(group().left, 60)
+  studio.onEvent({ type: 'progress', prompt: 'job-2', value: 0.1 })
+  now += 5000
+  assert.equal(group().left, 55)
+  now += 60_000
+  assert.ok(group().left! >= 41, 'slower than usual: never less than what is still waiting')
+  await studio.generate('s', 'c3', { prompt: 'a dog', count: 1, drafts: true })
+  assert.equal(group().left, undefined, 'drafts are quicker, and none was timed yet')
+  fake.others = ['x1', 'x2']
+  await studio.look()
+  assert.deepEqual([studio.view('s').groups[1]!.others, studio.view('s').groups[1]!.left], [2, undefined])
+  await finish(2, 3, 4, 5)
+  comfy.close()
+  await studio.close()
+  start()
+  await studio.ready
+  await studio.generate('s', 'c4', { prompt: 'a cow', count: 1 })
+  assert.equal(group().left, 20, 'remembered after a restart')
+})
+
+test('ready notice: once per chat when everything in it is finished', async () => {
+  const first = studio.finished('').at
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 2 })
+  await finish(1)
+  assert.deepEqual(studio.finished(String(first)).chats, [])
+  await finish(2)
+  const news = studio.finished(String(first))
+  assert.deepEqual(news.chats, [{ session: 's', count: 2, failed: 0, prompt: 'a fox' }])
+  assert.deepEqual(studio.finished(String(news.at)).chats, [])
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1 })
+  await studio.cancel('s', images()[2]!.id)
+  assert.deepEqual(studio.finished(String(news.at)).chats, [], 'cancelled by the user, who knows')
+  assert.deepEqual(studio.finished('').chats, [], 'a browser that just opened hears nothing old')
+})
+
+test('combine: every picture has its own place, and numbers in the request point at the right one', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a cat', count: 3 })
+  await finish(1, 2, 3)
+  const ids = images().map(({ id }) => id)
+  await assert.rejects(studio.combine('s', ids.slice(1), 'x'), /needs an edit model/)
+  await assert.rejects(studio.combine('s', ids.slice(0, 1), 'x'), /at least two/)
+  fake.info = withFiles(FLUX)
+  await comfy.info(true)
+  studio.pick('s', ids[1]!)
+  studio.pick('s', ids[2]!)
+  await tool('comfy_edit').execute({ action: 'combine', images: [3, 2], change: 'Put the cat from image 2 next to the cat in image 3.' }, exec())
+  const klein = fake.jobs.at(-1)!.workflow
+  assert.deepEqual(studio.view('s').picks, [], 'the bar is free for the next choice')
+  const reference = Object.values(klein).find((node) => node.class_type === 'ReferenceMultiLatent')!.inputs
+  const shown = (link: unknown): unknown => { const node = klein[(link as [string, number])[0]]!; return node.class_type === 'LoadImage' ? node.inputs.image : shown(node.inputs.image) }
+  assert.deepEqual([shown(reference['images.image0']), shown(reference['images.image1'])], ['job-3.png [output]', 'job-2.png [output]'])
+  assert.equal(klein['6']!.inputs.text, 'Put the cat from <ref_image_1> next to the cat in <ref_image_0>.')
+  const group = studio.view('s').groups.at(-1)!
+  assert.deepEqual([group.kind, group.sources, group.images[0]!.kind, group.images[0]!.from], ['combine', [3, 2], 'edit', ids[2]])
+  fake.info = withFiles({ ...QWEN, lora: [] })
+  await comfy.info(true)
+  await studio.combine('s', ids, 'Bild 1, 画像 2 und 図3')
+  const qwen = fake.jobs.at(-1)!.workflow
+  const text = Object.values(qwen).filter((node) => node.class_type === 'TextEncodeQwenImageEditPlus')
+  assert.equal(text.length, 2)
+  for (const { inputs } of text) assert.ok(['image1', 'image2', 'image3'].every((name) => Array.isArray(inputs[name])))
+  assert.equal(text[0]!.inputs.prompt, 'image 1, image 2 und image 3')
+  assert.equal(pointed('edit:flux3-klein', 'The hat from the second picture', [7, 9]), 'The hat from <ref_image_1>')
+  assert.equal(pointed('x', '3 cats from image 30', [3, 9]), '3 cats from image 30')
+})
+
+test('styles: words and a LoRA for every image, chosen by name or at the message box, and kept when made again', async () => {
+  fake.info = withFiles({ lora: ['sd/oil.safetensors', 'mia.safetensors'] })
+  const oil = await presets.save({ name: 'Oil painting', kind: 'style', words: 'oil painting, thick strokes', lora: 'sd/oil.safetensors', strength: 0.8 })
+  const mia = await presets.save({ name: 'Mia', kind: 'character', words: 'mia, red hair', lora: 'mia.safetensors' })
+  await assert.rejects(presets.save({ name: 'oil PAINTING', kind: 'style', words: 'x' }), /already .*"oil PAINTING"/)
+  await assert.rejects(presets.save({ name: ' ', kind: 'style', words: 'x' }), /needs a name/)
+  await assert.rejects(presets.save({ name: 'Empty', kind: 'style' }), /needs words or a LoRA/)
+  await tool('comfy_generate').execute({ prompt: 'on a beach', count: 1, presets: ['mia', 'oil painting'] }, exec())
+  const job = () => fake.jobs.at(-1)!.workflow
+  const loras = () => Object.entries(job()).filter(([, node]) => node.class_type === 'LoraLoader')
+  assert.equal(job()['2']!.inputs.text, 'mia, red hair, oil painting, thick strokes, on a beach')
+  const [[first, one], [second, two]] = loras() as unknown as [[string, { inputs: Record<string, unknown> }], [string, { inputs: Record<string, unknown> }]]
+  assert.deepEqual([one.inputs.model, one.inputs.clip, one.inputs.strength_model, two.inputs.model, two.inputs.strength_model], [['1', 0], ['1', 1], 1, [first, 0], 0.8])
+  assert.deepEqual([job()['5']!.inputs.model, job()['2']!.inputs.clip, job()['3']!.inputs.clip, job()['6']!.inputs.vae], [[second, 0], [second, 1], [second, 1], ['1', 2]])
+  await finish(1)
+  assert.deepEqual([images()[0]!.prompt, images()[0]!.presets], ['on a beach', ['Mia', 'Oil painting']])
+  await studio.again('s', images()[0]!.id, { prompt: 'in a city' })
+  assert.deepEqual([loras().length, job()['2']!.inputs.text], [2, 'mia, red hair, oil painting, thick strokes, in a city'])
+  studio.wish('s', { presets: [oil.id, 'unknown'] })
+  assert.deepEqual([studio.view('s').wishes.presets, studio.view('s').presets], [[oil.id], ['Oil painting']])
+  assert.match(studio.briefing('s')!.text, /Oil painting.*applied by itself.*Saved by the user.*"Mia" \(character: mia, red hair\)/s)
+  await studio.generate('s', 'c1', { prompt: 'a dog', count: 1 })
+  assert.deepEqual([loras().length, job()['2']!.inputs.text], [1, 'oil painting, thick strokes, a dog'])
+  await studio.generate('s', 'c1', { prompt: 'a dog', count: 1, presets: [] })
+  assert.equal(loras().length, 0)
+  await assert.rejects(studio.generate('s', 'c1', { prompt: 'a dog', presets: ['Bob'] }), /no style or character called "Bob".*Oil painting, Mia/)
+  await presets.remove(mia.id)
+  assert.deepEqual((await studio.choices()).presets, [{ id: oil.id, name: 'Oil painting', kind: 'style' }])
+})
+
+test('characters: with only a picture, the edit model puts them into new pictures of any shape', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a woman with red hair', count: 1 })
+  await finish(1)
+  await presets.save({ name: 'Ada', kind: 'character', words: 'a tall woman' }, await studio.bytes(images()[0]! as never))
+  const said = await tool('comfy_generate').execute({ prompt: 'Ada rides a bicycle', count: 1, presets: ['Ada'], width: 1344, height: 768 }, exec()) as { text: string }
+  assert.match(said.text, /only from the saved words/)
+  fake.info = withFiles(FLUX)
+  fake.info.EmptyFlux2LatentImage = objectInfo.EmptyLatentImage!
+  await comfy.info(true)
+  await tool('comfy_generate').execute({ prompt: 'Ada rides a bicycle', count: 1, presets: ['Ada'], width: 1344, height: 768 }, exec())
+  const job = fake.jobs.at(-1)!.workflow
+  assert.equal(job['1']!.inputs.image, 'dsh-comfy-chat/stored.png')
+  assert.match(String(job['6']!.inputs.text), /Ada is the character in <ref_image_0>.*a tall woman, Ada rides a bicycle/s)
+  const blank = job[(job['9']!.inputs.latent_image as [string, number])[0]]!
+  assert.deepEqual([blank.class_type, blank.inputs.width, blank.inputs.height], ['EmptyFlux2LatentImage', 1344, 768])
+  const last = images().at(-1)!
+  assert.deepEqual([last.kind, last.workflow, last.prompt, last.again], ['generate', 'FLUX 3 Klein', 'Ada rides a bicycle', true])
+  await finish(fake.jobs.length)
+  await studio.vary('s', [images().at(-1)!.id], 'small', 'c1', 1)
+  assert.match(String(fake.jobs.at(-1)!.workflow['6']!.inputs.text), /Ada is the character/)
+})
+
+test('LoRA words are read from the file', async () => {
+  fake.metadata = { ss_tag_frequency: JSON.stringify({ a: { mia: 40, 'red hair': 39, beach: 4 }, b: { mia: 10, 'red hair': 9 } }) }
+  assert.equal(await presets.suggest('mia.safetensors'), 'mia, red hair')
+  fake.metadata = { 'modelspec.trigger_phrase': 'miastyle' }
+  assert.equal(await presets.suggest('mia.safetensors'), 'miastyle')
+  fake.metadata = undefined
+  assert.equal(await presets.suggest('mia.safetensors'), undefined)
+})
+
+/** What a button in the browser sends, and the answer. */
+async function post(name: string, body: object): Promise<unknown> {
+  const server = createServer((req, res) => { void handle({ get: () => undefined } as never, { comfy, studio, library, presets, previews: new Previews(comfy) }, req, res) })
+  await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done) })
+  try {
+    return await (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${ROUTE}/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()
+  } finally { server.close() }
+}
+const settle = async (): Promise<void> => { studio.view('s'); await new Promise((done) => { setTimeout(done, 20) }) }
+
+test('fixes: only those this ComfyUI has the files for are offered', async () => {
+  await settle()
+  assert.deepEqual(studio.view('s').can, { find: false, cutout: false, extend: false })
+  await comfy.info(true)
+  fake.info = withTools(withFiles(FLUX), { sam3: 'sam3.1_multiplex_fp16.safetensors', background: 'birefnet.safetensors' })
+  await comfy.info(true)
+  await settle()
+  assert.deepEqual(studio.view('s').can, { find: true, cutout: true, extend: true })
+  // It finds things, but draws nothing.
+  assert.ok((await studio.choices()).models.every(({ name }) => !name.includes('sam3')))
+})
+
+test('extend: the new part is drawn by the edit model, the picture itself stays as it was', async () => {
+  fake.info = withTools(withFiles(FLUX), {})
+  await studio.generate('s', 'c1', { prompt: 'a cabin', count: 1 })
+  await finish(1)
+  const source = images()[0]!.id
+  await studio.extend('s', source, 'wide')
+  const job = fake.jobs.at(-1)!.workflow
+  const [pad, padding] = Object.entries(job).find(([, node]) => node.class_type === 'ImagePadForOutpaint')!
+  assert.deepEqual([padding.inputs.left, padding.inputs.right, padding.inputs.top, padding.inputs.bottom], [128, 128, 0, 0])
+  assert.deepEqual(job['2']!.inputs.image, [pad, 0])
+  assert.match(String(job['6']!.inputs.text), /gray/)
+  const merged = job[(job['21']!.inputs.images as [string, number])[0]]!
+  assert.deepEqual([merged.class_type, merged.inputs.destination, merged.inputs.mask], ['ImageCompositeMasked', [pad, 0], [pad, 1]])
+  const scaled = job[(merged.inputs.source as [string, number])[0]]!
+  assert.deepEqual([scaled.inputs.width, scaled.inputs.height], [768, 512])
+  const made = images().at(-1)!
+  assert.deepEqual([made.kind, made.width, made.height, made.from, made.prompt], ['extend', 768, 512, source, 'a cabin'])
+  await studio.extend('s', source, 'around')
+  const around = Object.values(fake.jobs.at(-1)!.workflow).find((node) => node.class_type === 'ImagePadForOutpaint')!.inputs
+  assert.deepEqual([around.left, around.top], [80, 80])
+  fake.info = objectInfo
+  await comfy.info(true)
+  await assert.rejects(studio.extend('s', source, 'tall'), /edit model/)
+})
+
+test('remove the background: the picture gets a see-through one, with an installed model only', async () => {
+  fake.info = withTools(objectInfo, { background: 'birefnet.safetensors' })
+  await studio.generate('s', 'c1', { prompt: 'a cabin', count: 1 })
+  await finish(1)
+  await studio.cutout('s', [images()[0]!.id])
+  const job = fake.jobs.at(-1)!.workflow
+  const kinds = Object.values(job).map((node) => node.class_type)
+  assert.ok(['LoadImage', 'LoadBackgroundRemovalModel', 'RemoveBackground', 'InvertMask', 'JoinImageWithAlpha', 'SaveImage'].every((kind) => kinds.includes(kind)))
+  assert.equal(images().at(-1)!.kind, 'cutout')
+  fake.info = withTools(objectInfo, {})
+  await comfy.info(true)
+  await assert.rejects(studio.cutout('s', [images()[0]!.id]), /background/)
+})
+
+test('repair: only the marked part is drawn again, close up, with the image\'s own prompt', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a knight', count: 1, width: 1024, height: 1024 })
+  await finish(1)
+  const source = images()[0]!.id
+  await studio.repair('s', source, png(512, 512), { x: 0.4, y: 0.1, width: 0.1, height: 0.1 })
+  const job = fake.jobs.at(-1)!.workflow
+  assert.equal(job['5']!.inputs.denoise, 0.5)
+  assert.equal(job['2']!.inputs.text, 'a knight')
+  assert.ok(Object.values(job).some((node) => node.class_type === 'ImageCrop'))
+  assert.equal(job[(job['7']!.inputs.images as [string, number])[0]]!.class_type, 'ImageCompositeMasked')
+  assert.deepEqual([images().at(-1)!.kind, images().at(-1)!.prompt], ['repair', 'a knight'])
+})
+
+test('find: by name or by a click, and the answer is a picture of what was found', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a cabin', count: 1 })
+  await finish(1)
+  const source = images()[0]!.id
+  await assert.rejects(studio.find('s', source, { words: 'the door' }), /SAM 3/)
+  fake.info = withTools(objectInfo, { sam3: 'sam3.1_multiplex_fp16.safetensors' })
+  await comfy.info(true)
+  const asked = studio.find('s', source, { words: 'the door' })
+  while (fake.jobs.length < 2) await new Promise((done) => { setTimeout(done, 5) })
+  const job = fake.jobs[1]!.workflow
+  const by = (kind: string, from = job) => Object.values(from).find((node) => node.class_type === kind)!
+  assert.deepEqual([by('CLIPTextEncode').inputs.text, by('CheckpointLoaderSimple').inputs.ckpt_name], ['the door', 'sam3.1_multiplex_fp16.safetensors'])
+  assert.equal(by('SAM3_Detect').inputs.positive_coords, undefined)
+  fake.finish('job-2')
+  assert.equal(readPicture(await asked)!.mediaType, 'image/png')
+  assert.equal(images().length, 1, 'a search is not an image')
+  const clicked = studio.find('s', source, { point: [0.5, 0.25] })
+  while (fake.jobs.length < 3) await new Promise((done) => { setTimeout(done, 5) })
+  assert.equal(by('SAM3_Detect', fake.jobs[2]!.workflow).inputs.positive_coords, '[{"x":256,"y":128}]')
+  fake.finish('job-3')
+  await clicked
+})
+
+test('fixes from the page and from the chat model', async () => {
+  fake.info = withTools(withFiles(FLUX), { background: 'birefnet.safetensors', sam3: 'sam3.safetensors' })
+  await studio.generate('s', 'c1', { prompt: 'a cabin', count: 1 })
+  await finish(1)
+  const image = images()[0]!.id
+  const kinds = () => images().map(({ kind }) => kind)
+  const press = (action: object) => post('act', { session: 's', ...action })
+  const mask = `data:image/png;base64,${png(512, 512).toString('base64')}`
+  await press({ action: 'extend', image, side: 'tall' })
+  await press({ action: 'cutout', image })
+  await press({ action: 'repair', image, mask, area: { x: 0.4, y: 0.4, width: 0.1, height: 0.1 } })
+  assert.deepEqual(kinds(), ['generate', 'extend', 'cutout', 'repair'])
+  assert.match((await press({ action: 'repair', image }) as { error: string }).error, /marked area/)
+  assert.match((await press({ action: 'extend', image, side: 'up' }) as { error: string }).error, /side/i)
+  assert.match(studio.briefing('s')!.text, /extended 1 into 2.*background of 1.*3.*repaired a marked part of 1.*4/s)
+  const made = await tool('comfy_edit').execute({ action: 'extend', images: [1], side: 'around' }, exec()) as { text: string }
+  assert.match(made.text, /image 5/)
+  await tool('comfy_edit').execute({ action: 'remove_background', images: [1] }, exec())
+  assert.deepEqual(kinds().slice(-2), ['extend', 'cutout'])
+  const jobs = fake.jobs.length
+  const asked = post('find', { session: 's', image, words: 'door' })
+  while (fake.jobs.length === jobs) await new Promise((done) => { setTimeout(done, 5) })
+  fake.finish(fake.jobs.at(-1)!.id)
+  assert.match((await asked as { mask: string }).mask, /^data:image\/png;base64,/)
+  assert.match((await post('find', { session: 's', image }) as { error: string }).error, /what to find/)
+})
+
+/** A PNG as ComfyUI saves it, with the workflow that made it. */
+function saved(texts: Record<string, unknown>): Buffer {
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data])
+    const [size, sum] = [Buffer.alloc(4), Buffer.alloc(4)]
+    size.writeUInt32BE(data.length)
+    sum.writeUInt32BE(crc32(body))
+    return Buffer.concat([size, body, sum])
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(640)
+  head.writeUInt32BE(960, 4)
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head),
+    ...Object.entries(texts).map(([key, value]) => chunk('tEXt', Buffer.from(`${key}\0${JSON.stringify(value)}`, 'latin1'))), chunk('IDAT', Buffer.alloc(8)), chunk('IEND', Buffer.alloc(0)),
+  ])
+}
+const drawn = (change: (workflow: ReturnType<typeof starter>) => void = () => {}): ReturnType<typeof starter> => {
+  const workflow = starter(objectInfo)
+  workflow['2']!.inputs.text = 'an owl in the rain'
+  workflow['5']!.inputs.seed = 41
+  workflow['5']!.inputs.steps = 33
+  change(workflow)
+  return workflow
+}
+
+test('a picture says how ComfyUI made it', () => {
+  assert.deepEqual(workflowIn(saved({ prompt: drawn() })), drawn())
+  assert.deepEqual(workflowIn(saved({ workflow: { nodes: [], links: [] } })), { nodes: [], links: [] })
+  assert.equal(workflowIn(saved({})), undefined)
+  assert.equal(workflowIn(png(10, 10)), undefined)
+  const broken = saved({ prompt: drawn() })
+  assert.equal(workflowIn(broken.subarray(0, 60)), undefined)
+})
+
+test('opening a picture made by ComfyUI: more like it, with its own workflow, also after a restart', async () => {
+  const opened = await studio.open('s', 'owl.png', saved({ prompt: drawn() }))
+  assert.equal(opened.reason, undefined)
+  const source = studio.view('s').sources[0]!
+  assert.deepEqual([source.prompt, source.again, source.width, studio.view('s').picks], ['an owl in the rain', true, 640, [opened.id]])
+  await studio.again('s', source.id, {})
+  const inputs = (at: number, node: string) => fake.jobs.at(at)!.workflow[node]!.inputs
+  assert.deepEqual([inputs(0, '2').text, inputs(0, '5').steps, inputs(0, '5').seed === 41], ['an owl in the rain', 33, false])
+  await studio.again('s', source.id, { prompt: 'an owl at night', sameSeed: true })
+  assert.deepEqual([inputs(-1, '2').text, inputs(-1, '5').seed], ['an owl at night', 41])
+  await studio.vary('s', [source.id], 'small', undefined, 1)
+  assert.deepEqual([inputs(-1, '5').steps, inputs(-1, '5').denoise], [33, 0.35])
+  assert.match(studio.briefing('s')!.text, /opened a picture that ComfyUI made as image 1.*"an owl in the rain".*"picture:\w+"/s)
+  assert.ok((await library.list()).every(({ id }) => !id.startsWith('picture:')))
+  await studio.close()
+  comfy.close()
+  start()
+  await studio.ready
+  await studio.again('s', source.id, {})
+  assert.equal(inputs(-1, '5').steps, 33)
+})
+
+test('opening other pictures: they can still be edited, and it says why there is no more like them', async () => {
+  const plain = await studio.open('s', 'photo.png', saved({}))
+  assert.match(plain.reason!, /how it was made/)
+  assert.equal(studio.view('s').sources[0]!.again, undefined)
+  const other = await studio.open('s', 'other.png', saved({ prompt: drawn((workflow) => { workflow['1']!.inputs.ckpt_name = 'elsewhere.safetensors' }) }))
+  assert.match(other.reason!, /elsewhere/)
+  const strange = await studio.open('s', 'strange.png', saved({ prompt: drawn((workflow) => { workflow['9'] = { class_type: 'NoSuchNode', inputs: {} } }) }))
+  assert.match(strange.reason!, /NoSuchNode/)
+  const german = translator((key) => dictionaries.de![key])
+  for (const { reason } of [plain, other, strange]) assert.match(explain(reason!, german), /^Dieses Bild/)
+  assert.equal(studio.view('s').sources.length, 3)
+  await assert.rejects(studio.open('s', 'text.png', Buffer.from('hello')), /not a PNG/)
+  const sent = await post('open', { session: 's', name: 'owl.png', picture: `data:image/png;base64,${saved({ prompt: drawn() }).toString('base64')}` }) as { image: string }
+  assert.equal(studio.view('s').sources.at(-1)!.id, sent.image)
+})
+
+test('looking: the model gets smaller copies, the whole image when asked or when ComfyUI is busy', async () => {
+  fake.size = 1024
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 2 })
+  await finish(1, 2)
+  const look = (more: object = {}) => tool('comfy_look').execute({ images: [1, 2], ...more }, exec()) as Promise<{ images: unknown[] }>
+  const asked = look()
+  while (fake.jobs.length < 4) await new Promise((done) => { setTimeout(done, 5) })
+  const kinds = Object.values(fake.jobs[2]!.workflow).map((node) => node.class_type)
+  assert.deepEqual(kinds, ['LoadImage', 'ImageScaleToTotalPixels', 'PreviewImage'])
+  fake.size = 512
+  fake.finish('job-3')
+  fake.finish('job-4')
+  assert.deepEqual((await asked).images.length, 2)
+  assert.equal((await look({ closely: true })).images.length, 2)
+  fake.others = ['x1']
+  assert.equal((await look()).images.length, 2)
+  assert.equal(fake.jobs.length, 4, 'no small copies')
 })

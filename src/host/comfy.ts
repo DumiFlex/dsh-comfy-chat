@@ -159,6 +159,22 @@ export class Comfy {
     return body.prompt_id
   }
 
+  /** Runs a small job whose result is needed right away. */
+  async once(workflow: ApiWorkflow, timeoutMs: number): Promise<ComfyFile> {
+    const prompt = await this.submit(workflow, false)
+    const end = Date.now() + timeoutMs
+    for (;;) {
+      const { state, files, error } = await this.job(prompt)
+      if (state === 'done' && files[0] !== undefined) return files[0]
+      if (state === 'failed' || state === 'cancelled') throw new ComfyError(error ?? 'ComfyUI stopped with an error.')
+      if (Date.now() > end) {
+        await this.cancel(prompt).catch(() => {})
+        throw new ComfyError('ComfyUI is busy with other work. Try again later.')
+      }
+      await new Promise((done) => { setTimeout(done, 250) })
+    }
+  }
+
   /** Stops one job only. A plain interrupt would stop whatever is running, also work started elsewhere. */
   async cancel(prompt: string): Promise<void> {
     const response = await this.request(`/jobs/${encodeURIComponent(prompt)}/cancel`, { method: 'POST' })
@@ -176,6 +192,13 @@ export class Comfy {
     const queue = await this.#json('/queue')
     if (inQueue(queue.queue_running, prompt)) return { state: 'running', files: [] }
     return { state: inQueue(queue.queue_pending, prompt) ? 'queued' : 'unknown', files: [] }
+  }
+
+  /** Every job ComfyUI still has to do, the running one first. */
+  async queue(): Promise<string[]> {
+    const { queue_running: running, queue_pending: pending } = await this.#json('/queue') as Record<string, unknown>
+    const rows = (value: unknown): [number, string][] => (Array.isArray(value) ? value.filter((row) => Array.isArray(row) && typeof row[1] === 'string') : [])
+    return [...rows(running), ...rows(pending).sort((a, b) => a[0] - b[0])].map(([, prompt]) => prompt)
   }
 
   async view(file: ComfyFile, range?: string, preview?: string): Promise<Response> {

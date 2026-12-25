@@ -43,6 +43,10 @@ export const CSS = `
 .dcc-tile .dcc-problem{position:absolute;inset:10px 10px 74px;margin:0;font-size:12px;line-height:1.4;color:var(--dcc-soft);overflow:hidden;overflow-wrap:anywhere;pointer-events:none}
 .dcc-btn.dcc-retry{position:absolute;left:8px;bottom:36px;background:var(--dcc-base)}
 
+.dcc-views>span{display:flex}
+.dcc-tile[data-hidden] .dcc-pick{opacity:.45}
+.dcc-btn.dcc-hidden{align-self:flex-start;color:var(--dcc-soft)}
+
 /* Tucked behind the message box, so the two read as one piece. */
 .dcc-tray{container-type:inline-size;width:calc(100% - 2*var(--dsh-composer-side-clearance,16px));max-width:var(--dsh-composer-card-max-width,712px);margin:0 auto;padding:8px 10px;border:1px solid var(--dcc-line);border-radius:14px;background:color-mix(in srgb,var(--dcc-ink) 3%,var(--dcc-base))}
 .dcc-row{display:flex;align-items:center;gap:10px;min-width:0}
@@ -51,16 +55,45 @@ export const CSS = `
 .dcc-thumb img{display:block;width:100%;height:100%;object-fit:cover}
 .dcc-thumb span{position:absolute;right:2px;bottom:2px;min-width:14px;padding:0 3px;border-radius:4px;background:var(--dcc-over);color:var(--dcc-ink);font-size:10px;line-height:14px;text-align:center}
 .dcc-count{flex:1 1 auto;color:var(--dcc-soft);font-size:13px;white-space:nowrap}
+.dcc-count[hidden]{display:none}.dcc-scene{display:flex;flex:1;gap:6px;min-width:0}.dcc-scene input{flex:1;min-width:0}
 .dcc-tray .dcc-actions{flex:none;flex-wrap:nowrap}
 .dcc-error{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;color:var(--dcc-bad);overflow-wrap:anywhere}
 .dcc-error span{flex:1}.dcc-error+.dcc-row{margin-top:8px}
+@container (max-width:760px){[data-many] .dcc-btn{padding:0 9px}[data-many] .dcc-btn span{display:none}}
 @container (max-width:540px){[data-shrinks] .dcc-btn{padding:0 9px}[data-shrinks] .dcc-btn span{display:none}.dcc-count{overflow:hidden;font-size:0}}
+
+.dcc-asking{padding:14px;border:1px solid var(--dcc-line);border-radius:14px}.dcc-asking strong{font-weight:600}
+.dcc-asking textarea{width:100%;resize:vertical}
+
+.dcc-wish{display:inline-flex;align-items:center;gap:6px;min-width:28px;height:28px;padding:0 6px;border:0;border-radius:8px;background:transparent;color:var(--dcc-soft);font-size:13px;white-space:nowrap;cursor:pointer}
+.dcc-wish:hover,.dcc-wish[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover,#8882)}
+.dcc-wish[data-set]{color:var(--dcc-ink)}
+@media(max-width:640px){.dcc-wish span{display:none}}
+.dcc-wishes{position:fixed;z-index:1000;display:flex;flex-direction:column;gap:14px;width:min(340px,calc(100vw - 16px));max-height:calc(100vh - 80px);overflow-y:auto;padding:14px;border:1px solid var(--dcc-line);border-radius:14px;background:var(--dsw-alias-bg-base,var(--dcc-base));box-shadow:0 8px 28px #0003}
+.dcc-wishes header{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;font-weight:600}
+.dcc-wishes .dcc-choice legend{float:none;margin:0 0 4px}
+.dcc-wishes .dcc-choice .dcc-btn{padding:0 10px}
+.dcc-ratio{display:block;height:12px;border:1.5px solid currentColor;border-radius:2px}
+.dcc-wishes .dcc-tick>span{display:flex;flex-direction:column}.dcc-wishes select{width:100%}
 
 .dcc-panel{display:flex;flex-direction:column;gap:14px;height:100%;padding:16px;overflow-y:auto}
 .dcc-stage{position:relative;flex:none;width:100%;margin:0 auto;border-radius:12px;overflow:hidden;background:var(--dcc-fill)}
 .dcc-stage img,.dcc-stage canvas{position:absolute;inset:0;display:block;width:100%;height:100%;user-select:none}
 .dcc-stage canvas{opacity:.55;pointer-events:none}
-.dcc-stage canvas[data-marking]{pointer-events:auto;cursor:crosshair;touch-action:none}
+.dcc-stage canvas[data-marking]{pointer-events:auto;cursor:crosshair;touch-action:none}.dcc-stage canvas[data-marking=point]{cursor:pointer}
+.dcc-bring{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.dcc-find{display:flex;gap:6px}.dcc-find input{flex:1;min-width:0}
+.dcc-repair{display:flex;align-items:center;gap:10px}.dcc-repair .dcc-btn{flex:none}
+.dcc-compare{touch-action:pan-y}
+.dcc-compare img{object-fit:contain}
+.dcc-compare img+img{clip-path:inset(0 0 0 var(--dcc-part))}
+.dcc-edge{position:absolute;top:0;bottom:0;left:var(--dcc-part);width:2px;margin-left:-1px;background:var(--dcc-base);box-shadow:0 0 0 1px var(--dcc-ink);pointer-events:none}
+.dcc-badge[data-right]{left:auto;right:8px}
+.dcc-compare input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+.dcc-compare:focus-within{outline:2px solid var(--dcc-accent);outline-offset:2px}
+.dcc-with{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px}.dcc-with select{min-width:0}
+.dcc-tick{display:flex;align-items:baseline;gap:8px;font-size:13px}.dcc-tick input{accent-color:var(--dcc-accent)}
+.dcc-again{margin-top:8px}
 .dcc-form{display:flex;flex-direction:column;gap:12px}
 .dcc-field{display:flex;flex-direction:column;gap:4px;font-weight:500}
 .dcc-brush{display:flex;align-items:center;gap:10px;font-size:13px}.dcc-brush input{flex:1;accent-color:var(--dcc-accent)}
@@ -111,6 +144,7 @@ export const CSS = `
 .dcc-switch::before{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
 .dcc-switch:checked{background:var(--dcc-accent)}.dcc-switch:checked::before{transform:translateX(16px)}.dcc-switch:disabled{opacity:.5}
 .dcc-setup{padding:12px 0 4px}
+.dcc-settings section>.dcc-actions{margin:12px 0 0}.dcc-settings section+section>h3{margin-top:28px}.dcc-settings h3+.dcc-hint{margin-bottom:10px}
 .dcc-options{min-width:0;margin:12px 0;padding:4px 0;border:1px solid var(--dcc-line);border-radius:9px}
 /* The list fades out at an edge while there is more behind it. Without scroll timelines only the scrollbar shows that. */
 @property --dcc-above{syntax:'<length>';inherits:false;initial-value:0px}

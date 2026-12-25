@@ -21,9 +21,15 @@ Pida una imagen en el chat: *«cuatro versiones de un zorro en la nieve, formato
 
 - **Las imágenes aparecen debajo de la respuesta** y van tomando forma mientras ComfyUI trabaja. Mientras tanto, el chat queda libre. Haga clic en una que aún se esté creando para cancelar solo esa.
 - **Haga clic en las imágenes para seleccionarlas.** Una barra encima del cuadro de mensaje ofrece entonces **Ampliar**, **Variantes** y **Editar**. Se ejecutan directamente en ComfyUI, sin esperar al modelo del chat ni gastar sus tokens.
+- **El botón de ajustes del cuadro de mensaje** vale para las imágenes nuevas de este chat: formato, cantidad y modelo. **Primero borradores** las crea pequeñas y rápidas; seleccione las buenas y pulse **Terminar**. Con **Mostrarme antes el prompt** no se ejecuta nada hasta que lo haya leído, y puede cambiarlo.
+- **Combinar** crea una imagen nueva a partir de las seleccionadas: *«la persona de la imagen 3 lleva el abrigo de la imagen 5»*. Hace falta un modelo de edición.
+- **Estilos y personajes:** guarde palabras y un LoRA con un nombre en los ajustes, o guarde una imagen como personaje en la barra lateral. Después pida *«Mia en la playa, pintura al óleo»*, o elíjalos con el botón de ajustes para todo el chat.
+- **El menú … de cada imagen** ofrece más: otras imágenes parecidas, comparar con otra, copiar la imagen o su prompt, descargarla y ocultarla. En la barra lateral también puede cambiar el prompt y volver a ejecutarlo.
 - **O simplemente dígalo:** *«haz más grandes la 2 y la 3»*, *«esta, pero de noche»*. El modelo del chat conoce los números y lo que ha seleccionado. También puede pedir varias imágenes distintas de una vez: *«un zorro, un gato y un búho, una imagen de cada uno»*.
 - **Editar** abre la imagen junto al chat. Describa el cambio para toda la imagen o pinte sobre una zona: todo lo que queda fuera de la marca permanece exactamente como estaba. Puede volver a cualquiera de las versiones. En una zona marcada, elija si quiere cambiar lo que hay o añadir algo nuevo.
+- **Arreglos listos para usar** en la barra lateral: dé **Más espacio** a una imagen, quite el fondo, o marque una cara o una mano que salió mal y pulse **Reparar esta parte**. Para marcar algo, haga clic en ello o escriba su nombre. Cada uno aparece cuando ComfyUI tiene el modelo necesario: un modelo de edición, uno para quitar fondos como BiRefNet, o SAM 3.
 - **Sus propias imágenes también sirven.** Adjunte una y diga qué hay que hacer con ella.
+- **Abrir una imagen**, en el botón de ajustes del cuadro de mensaje: elija un archivo de su ordenador. Si la hizo ComfyUI, la imagen trae su propio flujo de trabajo, así que puede crear más parecidas o cambiar su prompt.
 - **Imágenes**, en la barra lateral izquierda, muestra las imágenes terminadas de todos sus chats, día a día. Puede buscarlas, volver a su chat, descargarlas o eliminarlas. Al eliminarlas también se borran los archivos, así que ComfyUI debe ejecutarse en el mismo ordenador que DSH.
 
 El modelo del chat no ve las imágenes a menos que se lo pida, porque cada una ocupa parte de su contexto. Puede cambiarlo a siempre o nunca.
@@ -57,8 +63,11 @@ Nunca descarga nada. Sin un juego completo, repinta la imagen a partir de una de
 | Nombre de la clave de API | vacío | Nombre de una credencial de DSH o de una variable de entorno, para un ComfyUI con inicio de sesión |
 | Imágenes nuevas, Editar, Ampliar, Variantes | automático | Qué flujo de trabajo ejecuta cada uno. Para editar, automático significa un modelo de edición si tiene uno |
 | Imágenes por solicitud | 4 | Cuando no dice cuántas |
+| Primero borradores | desactivado | Las imágenes nuevas empiezan pequeñas y rápidas, para terminarlas después |
+| Mostrarme antes el prompt | desactivado | No se ejecuta nada hasta que usted lo acepte |
 | Mostrar las imágenes al modelo del chat | cuando lo pida | O siempre, o nunca |
 | Vista previa en directo | activado | |
+| Avisarme cuando las imágenes estén listas | desactivado | Un aviso del navegador o del ordenador mientras hace otra cosa |
 
 ## Conviene saber
 
