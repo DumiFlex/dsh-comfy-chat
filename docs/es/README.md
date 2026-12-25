@@ -21,7 +21,7 @@ Pida una imagen en el chat: *«cuatro versiones de un zorro en la nieve, formato
 
 - **Las imágenes aparecen debajo de la respuesta** y van tomando forma mientras ComfyUI trabaja. Mientras tanto, el chat queda libre. Haga clic en una que aún se esté creando para cancelar solo esa.
 - **Haga clic en las imágenes para seleccionarlas.** Una barra encima del cuadro de mensaje ofrece entonces **Ampliar**, **Variantes** y **Editar**. Se ejecutan directamente en ComfyUI, sin esperar al modelo del chat ni gastar sus tokens.
-- **O simplemente dígalo:** *«haz más grandes la 2 y la 3»*, *«esta, pero de noche»*. El modelo del chat conoce los números y lo que ha seleccionado.
+- **O simplemente dígalo:** *«haz más grandes la 2 y la 3»*, *«esta, pero de noche»*. El modelo del chat conoce los números y lo que ha seleccionado. También puede pedir varias imágenes distintas de una vez: *«un zorro, un gato y un búho, una imagen de cada uno»*.
 - **Editar** abre la imagen junto al chat. Describa el cambio para toda la imagen o pinte sobre una zona: todo lo que queda fuera de la marca permanece exactamente como estaba. Puede volver a cualquiera de las versiones.
 - **Sus propias imágenes también sirven.** Adjunte una y diga qué hay que hacer con ella.
 
@@ -31,7 +31,7 @@ El modelo del chat no ve las imágenes a menos que se lo pida, porque cada una o
 
 Sin configurar nada, el complemento usa el primer checkpoint que tenga ComfyUI. Para obtener mejores resultados, elija sus propios flujos de trabajo para imágenes nuevas, edición, ampliación y variantes. Los flujos guardados en ComfyUI aparecen solos en la lista, también los que tienen subgrafos, y puede importar archivos de flujo de trabajo.
 
-El complemento encuentra por sí solo el prompt, el prompt negativo, el tamaño, la semilla y la imagen de origen. Un prompt que rellena wildcards también funciona: pida que se ejecute el flujo de trabajo con su propio prompt. En **Configurar un flujo de trabajo** puede corregirlo, elegir qué otros valores puede cambiar el modelo del chat (por defecto, los pasos y la guía) y dejarle una nota, como «bueno para retratos, escribir prompts cortos».
+El complemento encuentra por sí solo el prompt, el prompt negativo, el tamaño, la semilla y la imagen de origen. Un prompt que rellena wildcards también funciona: pida que se ejecute el flujo de trabajo con su propio prompt. En **Configurar un flujo de trabajo** puede corregirlo, elegir qué otros valores puede cambiar el modelo del chat (por defecto, los pasos y la guía) y dejarle una nota, como «bueno para retratos, escribir prompts cortos». Ahí también puede indicar si su modelo prefiere etiquetas o frases, y con qué palabras empieza cada imagen o cuáles evita. El modelo del chat lee todo esto antes de escribir el primer prompt.
 
 **Varios modelos para un flujo de trabajo:** marque los que encajan en **Configurar un flujo de trabajo**, elija el habitual y añada una nota como «anime». Después pida *«el modelo de anime»* o *«lo mismo con cada modelo»* para verlos uno junto a otro. El modelo del chat solo puede usar los modelos marcados, porque un modelo de otra familia falla en el mismo flujo de trabajo.
 

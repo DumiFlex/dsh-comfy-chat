@@ -17,6 +17,7 @@ Object.assign(globalThis, { window, document, requestAnimationFrame: window.requ
 const image = (n: number, more: Partial<ImageView> = {}): ImageView => ({ id: `i${n}`, n, kind: 'generate', status: 'done', prompt: 'a fox', workflow: 'Built-in', width: 512, height: 512, ...more })
 let view: SessionView
 let revision = 0
+let detail: any
 const sent: { path: string; body: any }[] = []
 const show = (next: Partial<SessionView>): void => { view = { revision: ++revision, groups: [], sources: [], picks: [], editing: 'description', ...next } }
 globalThis.fetch = (async (address: string, init?: RequestInit) => {
@@ -25,6 +26,8 @@ globalThis.fetch = (async (address: string, init?: RequestInit) => {
   if (init !== undefined) sent.push({ path, body: JSON.parse(String(init.body)) })
   if (path === 'workflows') answer = [{ id: 'built-in', name: 'Built-in', source: 'built-in' }, { id: 'comfyui:qwen.json', name: 'qwen', source: 'comfyui' }]
   if (path === 'connection') answer = { ok: true, version: '0.50.0', device: 'Test GPU', workflows: 1 }
+  if (path === 'workflow') answer = detail
+  if (path === 'configure') answer = { ...detail, setup: sent.at(-1)!.body.setup }
   return { ok: true, json: async () => answer }
 }) as unknown as typeof fetch
 
@@ -219,4 +222,26 @@ test('mascots: they hear when all images are through, and our things leave with 
   assert.deepEqual([brought.length, removed], [2, 1])
   disposers.splice(before).forEach((stop) => { stop() })
   assert.equal(removed, 2)
+})
+
+test('settings: a workflow keeps how its model likes to be asked, and the words every image gets', async () => {
+  detail = { id: 'comfyui:qwen.json', name: 'qwen', source: 'comfyui', kind: 'generate', style: 'tags', found: { prompt: '2.text', negative: '3.text', options: [] }, setup: {}, spots: [], outputs: [], models: undefined }
+  await render('plugins.bundle.config')
+  const labelled = (label: string): any => document.getElementById([...container.querySelectorAll('label')].find((one) => one.textContent === label)?.htmlFor ?? '')
+  const choose = async (element: any, value: string): Promise<void> => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value')!.set!.call(element, value)
+      element.dispatchEvent(new window.Event(element.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+      if (element.tagName !== 'SELECT') element.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true }))
+    })
+    await settle()
+  }
+  await choose(labelled('Choose a workflow'), 'comfyui:qwen.json')
+  assert.equal(labelled('Prompt style').options[0].textContent, 'Automatic: Tags')
+  await choose(labelled('Prompt style'), 'sentences')
+  assert.deepEqual(sent.at(-1), { path: 'configure', body: { id: 'comfyui:qwen.json', setup: { style: 'sentences' } } })
+  await choose(labelled('Start of every prompt'), 'masterpiece')
+  assert.equal(sent.at(-1)!.body.setup.start, 'masterpiece')
+  await choose(labelled('Always avoid'), 'worst quality')
+  assert.equal(sent.at(-1)!.body.setup.avoid, 'worst quality')
 })

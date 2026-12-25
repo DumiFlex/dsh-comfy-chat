@@ -74,8 +74,15 @@ export interface SpotView { spot: Spot; label: string; type: 'text' | 'number' |
 
 export interface ModelChoice { name: string; note?: string }
 
+export type PromptStyle = 'tags' | 'sentences'
+
 export interface WorkflowSetup {
   notes?: string
+  /** How its model likes to be asked; left out, the model's name decides. */
+  style?: PromptStyle
+  /** Put in front of every prompt, and what every image should avoid. */
+  start?: string
+  avoid?: string
   prompt?: Spot
   negative?: Spot
   image?: Spot
@@ -97,6 +104,8 @@ export interface WorkflowDetail extends WorkflowSummary {
   setup: WorkflowSetup
   spots: SpotView[]
   outputs: { id: string; label: string }[]
+  /** The prompt style its usual model probably wants. */
+  style?: PromptStyle
   /** Every model file the model input accepts, and the one saved in the workflow. */
   models: { own: string; all: string[] } | undefined
 }
