@@ -10,7 +10,7 @@ import type { Library } from './library.ts'
 import type { Presets } from './presets.ts'
 import type { Studio } from './studio.ts'
 import { WorkflowError } from './workflow.ts'
-import { ID, MAX_FILES, ROUTE, type Action, type Area, type Connection } from '../wire.ts'
+import { SIDES, ID, MAX_FILES, ROUTE, type Action, type Area, type Connection } from '../wire.ts'
 
 export interface RouteContext { presets: Presets; comfy: Comfy; studio: Studio; library: Library }
 
@@ -88,6 +88,13 @@ export async function handle(ctx: Context, { comfy, studio, library, presets }: 
       case 'approve': await approve(studio, session, String(body.group), body.prompts); return json(studio.view(session))
       case 'cancel': await studio.cancel(session, String(body.image)); return json(studio.view(session))
       case 'act': await act(studio, session, body); return json(studio.view(session))
+      case 'find': {
+        const words = typeof body.words === 'string' ? body.words.trim().slice(0, 200) : ''
+        const point = Array.isArray(body.point) && body.point.length === 2 && body.point.every((part: unknown) => typeof part === 'number' && part >= 0 && part <= 1) ? body.point as [number, number] : undefined
+        if (words === '' && point === undefined) throw new WorkflowError('Say what to find.')
+        const mask = await studio.find(session, String(body.image), point === undefined ? { words } : { point })
+        return json({ mask: `data:image/png;base64,${mask.toString('base64')}` })
+      }
       case 'discard': return json({ kept: await studio.discard(Array.isArray(body.images) ? body.images.map(String) : []) })
       case 'connection': return json(await test(comfy, library))
       case 'free': await comfy.freeMemory(); return json({})
@@ -124,6 +131,13 @@ async function approve(studio: Studio, session: string, group: string, prompts: 
     : `The user agreed to the prompt, and ${made} started.${changed.length === 0 ? '' : ` They changed it to: ${changed.map((prompt) => JSON.stringify(prompt.trim().slice(0, 600))).join(', ')}.`}`)
 }
 
+function maskOf(value: unknown): Buffer | undefined {
+  if (typeof value !== 'string') return undefined
+  const mask = Buffer.from(value.replace(/^data:image\/png;base64,/, ''), 'base64')
+  if (readPicture(mask)?.mediaType !== 'image/png') throw new WorkflowError('The marked area could not be read.')
+  return mask
+}
+
 async function act(studio: Studio, session: string, action: Action): Promise<void> {
   const picks = studio.view(session).picks
   const numbers = (ids: string[]): string => studio.resolveIds(session, ids).join(', ')
@@ -146,8 +160,7 @@ async function act(studio: Studio, session: string, action: Action): Promise<voi
     }
     case 'edit': {
       if (typeof action.change !== 'string' || action.change.trim() === '') throw new WorkflowError('Say what should change.')
-      const mask = typeof action.mask === 'string' ? Buffer.from(action.mask.replace(/^data:image\/png;base64,/, ''), 'base64') : undefined
-      if (mask !== undefined && readPicture(mask)?.mediaType !== 'image/png') throw new WorkflowError('The marked area could not be read.')
+      const mask = maskOf(action.mask)
       const from = numbers([action.image])
       const { numbers: made } = await studio.edit(session, [{ source: action.image, change: action.change.trim(), mask, area: mask === undefined ? undefined : areaOf(action.area), add: action.add === true }])
       return studio.note(session, `The user edited ${from} into ${made.join(', ')} ("${action.change.trim().slice(0, 200)}"${mask === undefined ? '' : `, ${action.add === true ? 'added' : 'only'} in an area they marked`}).`)
@@ -157,6 +170,24 @@ async function act(studio: Studio, session: string, action: Action): Promise<voi
       const from = numbers(picks)
       const { numbers: made } = await studio.combine(session, picks, action.change.trim())
       return studio.note(session, `The user combined ${from} into ${made.join(', ')} ("${action.change.trim().slice(0, 200)}").`)
+    }
+    case 'extend': {
+      if (!SIDES.includes(action.side)) throw new WorkflowError('Say on which side.')
+      const from = numbers([action.image])
+      const { numbers: made } = await studio.extend(session, String(action.image), action.side)
+      return studio.note(session, `The user extended ${from} into ${made.join(', ')}, which shows more of the scene around it.`)
+    }
+    case 'cutout': {
+      const from = numbers([action.image])
+      const { numbers: made } = await studio.cutout(session, [String(action.image)])
+      return studio.note(session, `The user removed the background of ${from}: ${made.join(', ')}.`)
+    }
+    case 'repair': {
+      const [mask, area] = [maskOf(action.mask), areaOf(action.area)]
+      if (mask === undefined || area === undefined) throw new WorkflowError('The marked area could not be read.')
+      const from = numbers([action.image])
+      const { numbers: made } = await studio.repair(session, String(action.image), mask, area)
+      return studio.note(session, `The user repaired a marked part of ${from}: ${made.join(', ')}.`)
     }
     case 'again': {
       const prompt = typeof action.prompt === 'string' && action.prompt.trim() !== '' ? action.prompt.trim() : undefined

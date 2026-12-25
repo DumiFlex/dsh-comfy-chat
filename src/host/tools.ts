@@ -11,7 +11,7 @@ import { BUILT_IN, type Library, type Loaded } from './library.ts'
 import type { Presets } from './presets.ts'
 import { type Item, type Started, type Studio } from './studio.ts'
 import { chooseModel, looksTagged, modelName, optionNames, styleOf, WorkflowError } from './workflow.ts'
-import { MAX_IMAGES, type ModelChoice, type PromptStyle, type Settings, type WorkflowKind } from '../wire.ts'
+import { SIDES, MAX_IMAGES, type ModelChoice, type PromptStyle, type Settings, type WorkflowKind } from '../wire.ts'
 
 export interface ToolContext { presets: Presets; studio: Studio; library: Library; settings(): Settings; attachments(): Attachments | undefined }
 
@@ -169,16 +169,17 @@ export function makeTools({ presets, studio, library, settings, attachments }: T
     },
   }, {
     name: 'comfy_edit',
-    description: 'Work on existing images: change something in them ("edit"), make them larger ("upscale"), make similar ones ("vary"), finish drafts at full size ("finish"), or make one new picture out of several ("combine"). Works on images from this chat by number, on the images the user picked, and on pictures the user attached.',
+    description: 'Work on existing images: change something in them ("edit"), make them larger ("upscale"), make similar ones ("vary"), finish drafts at full size ("finish"), show more of the scene around one ("extend"), cut out its subject ("remove_background"), or make one new picture out of several ("combine"). Works on images from this chat by number, on the images the user picked, and on pictures the user attached.',
     host: 'independent',
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['edit', 'upscale', 'vary', 'finish', 'combine'] },
+        action: { type: 'string', enum: ['edit', 'upscale', 'vary', 'finish', 'combine', 'extend', 'remove_background'] },
         images: numbers,
         files: { type: 'array', items: { type: 'string' }, description: 'Paths of pictures the user attached (the stored copy named next to the picture) or that are in the chat\'s folder, when they are not numbered images.' },
         change: { type: 'string', description: 'For "edit": what should be different, in English, and what must stay. Name the result, for example "Make the wall blue. Keep the bicycle and the light as they are." For "combine": what the new picture shows and what comes from which picture, by number, for example "The woman from image 3 wears the red coat from image 5." For attached pictures say "the first picture", "the second picture", in the order given.' },
         description: { type: 'string', description: 'For "edit": the whole picture as it should look afterwards, written like a prompt for a new image. Leave out what no longer applies.' },
+        side: { type: 'string', enum: [...SIDES], description: 'For "extend": wide adds room on the left and right, tall at the top and bottom, around on all sides. Default around.' },
         strength: { type: 'string', enum: ['small', 'big'], description: 'For "vary": how different the new ones may be. Default small.' },
         count: { type: 'integer', minimum: 1, maximum: MAX_IMAGES, description: 'For "vary": how many of each. Default 2.' },
         workflow, options, model,
@@ -199,7 +200,12 @@ export function makeTools({ presets, studio, library, settings, attachments }: T
       if (args.action === 'upscale') return answer(await studio.upscale(session, ids, callOf(exec)), 'Upscaling to', exec)
       if (args.action === 'finish') return answer(await studio.finish(session, ids, callOf(exec)), 'Finishing as', exec)
       if (args.action === 'vary') return answer(await studio.vary(session, ids, args.strength === 'big' ? 'big' : 'small', callOf(exec), args.count ?? 2), 'Started', exec)
-      if (args.action !== 'edit' && args.action !== 'combine') throw new WorkflowError('action must be edit, upscale, vary, finish or combine.')
+      if (args.action === 'extend') {
+        if (ids.length !== 1) throw new WorkflowError('Extend one image at a time.')
+        return answer(await studio.extend(session, ids[0]!, SIDES.find((side) => side === args.side) ?? 'around', callOf(exec)), 'Extending to', exec)
+      }
+      if (args.action === 'remove_background') return answer(await studio.cutout(session, ids, callOf(exec)), 'Started', exec)
+      if (args.action !== 'edit' && args.action !== 'combine') throw new WorkflowError('action must be edit, upscale, vary, finish, combine, extend or remove_background.')
       if (typeof args.change !== 'string' || args.change.trim() === '') throw new WorkflowError('Say what should change.')
       const id = typeof args.workflow === 'string' && args.workflow !== '' ? (await library.find(args.workflow)).id : undefined
       if (args.action === 'combine') return answer(await studio.combine(session, ids, args.change.trim(), { workflow: id, callId: callOf(exec) }), 'Started', exec)

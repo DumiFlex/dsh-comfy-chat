@@ -92,3 +92,13 @@ export function withFiles(files: { unet?: string[]; clip?: string[]; vae?: strin
   info.LoraLoader = { input: { required: { model: ['MODEL'], clip: ['CLIP'], lora_name: [files.lora ?? []], strength_model: ['FLOAT'], strength_clip: ['FLOAT'] } }, output: ['MODEL', 'CLIP'] }
   return info
 }
+
+/** Adds nodes and files that find things and cut out backgrounds. */
+export function withTools(info: ObjectInfo, files: { sam3?: string; background?: string }): ObjectInfo {
+  const more = structuredClone(info)
+  for (const node of ['SAM3_Detect', 'GrowMask', 'MaskToImage', 'RemoveBackground', 'InvertMask', 'JoinImageWithAlpha', 'ImagePadForOutpaint']) more[node] = { input: { required: {} }, output: [] }
+  const names = (more.CheckpointLoaderSimple!.input!.required as Record<string, unknown[]>).ckpt_name![0] as string[]
+  if (files.sam3 !== undefined) names.push(files.sam3)
+  more.LoadBackgroundRemovalModel = { input: { required: { bg_removal_name: ['COMBO', { options: files.background === undefined ? [] : [files.background] }] } }, output: [] }
+  return more
+}

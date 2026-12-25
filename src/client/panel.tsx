@@ -1,16 +1,16 @@
 // One image in large, with its versions and the edit form.
 
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
-import type { ImageView, Preset } from '../wire.ts'
+import { SIDES, type Action, type ImageView, type Preset } from '../wire.ts'
 import { Icon } from './icons.tsx'
 import { explain, workflowName, type Translate } from './locales.ts'
-import { areaOf, maskOf, paint, type Stroke } from './mask.ts'
+import { areaOf, foundIn, maskOf, paint, type Mark, type Stroke } from './mask.ts'
 import { allImages, call, counterpart, downloadUrl, family, imageUrl, reveal, showImage, useChat, useShownImage } from './store.ts'
 
 /** Marks have the accent colour of the theme that is on right now. */
 const accent = (canvas: HTMLElement): string => getComputedStyle(canvas).getPropertyValue('--dcc-accent').trim() || 'rgb(65, 118, 230)'
 
-function Canvas({ image, strokes, marking, brush, onStroke, t }: { image: ImageView; strokes: Stroke[]; marking: boolean; brush: number; onStroke(stroke: Stroke): void; t: Translate }): ReactNode {
+function Canvas({ image, strokes, marking, brush, onStroke, onPoint, t }: { image: ImageView; strokes: Mark[]; marking: boolean; brush: number; onStroke(stroke: Stroke): void; /** With this, a press points at something instead of painting. */ onPoint?(point: [number, number]): void; t: Translate }): ReactNode {
   const canvas = useRef<HTMLCanvasElement>(null)
   const current = useRef<Stroke | undefined>(undefined)
   const width = 1024
@@ -23,6 +23,7 @@ function Canvas({ image, strokes, marking, brush, onStroke, t }: { image: ImageV
   const down = (event: PointerEvent<HTMLCanvasElement>): void => {
     if (!marking || event.button !== 0) return
     event.preventDefault()
+    if (onPoint !== undefined) { onPoint(at(event)); return }
     event.currentTarget.setPointerCapture(event.pointerId)
     current.current = { size: brush, points: [at(event)] }
     paint(event.currentTarget, [...strokes, current.current], accent(event.currentTarget))
@@ -39,7 +40,7 @@ function Canvas({ image, strokes, marking, brush, onStroke, t }: { image: ImageV
   return (
     <div className="dcc-stage" style={{ aspectRatio: `${width} / ${height}`, maxWidth: `calc(60vh * ${width / height})` }}>
       <img src={imageUrl(image, false)} alt={image.prompt === '' ? t('image', { n: image.n }) : image.prompt} draggable={false} />
-      <canvas ref={canvas} width={width} height={height} data-marking={marking || undefined} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
+      <canvas ref={canvas} width={width} height={height} data-marking={marking ? (onPoint === undefined ? 'paint' : 'point') : undefined} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
     </div>
   )
 }
@@ -120,14 +121,19 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
   const opened = useShownImage(session)
   const id = opened?.image ?? images.findLast((one) => one.status === 'done')?.id
   const image = images.find((one) => one.id === id)
-  const [strokes, setStrokes] = useState<Stroke[]>([])
+  const [strokes, setStrokes] = useState<Mark[]>([])
+  const [pointing, setPointing] = useState(false)
+  const [wanted, setWanted] = useState('')
+  const [search, setSearch] = useState<'running' | 'nothing' | { error: string }>()
+  const shown = useRef(id)
+  shown.current = id
   const [marking, setMarking] = useState(false)
   const [brush, setBrush] = useState(0.12)
   const [change, setChange] = useState('')
   const [adding, setAdding] = useState(false)
   const [fromOriginal, setFromOriginal] = useState(false)
   // Marks belong to one picture.
-  useEffect(() => { setStrokes([]); setMarking(false); setAdding(false); setFromOriginal(false) }, [id])
+  useEffect(() => { setStrokes([]); setMarking(false); setAdding(false); setFromOriginal(false); setPointing(false); setWanted(''); setSearch(undefined) }, [id])
 
   if (view === undefined) return <p className="dcc dcc-panel">{t('loading')}</p>
   if (image === undefined) return <p className="dcc dcc-panel">{t('noImage')}</p>
@@ -139,15 +145,29 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
   const ready = base.status === 'done' && change.trim() !== '' && !busy
   const ask = view.editing === 'instruction' ? (strokes.length === 0 ? 'instruction' : adding ? 'added' : 'marked') : strokes.length > 0 ? 'description' : 'whole'
 
-  const apply = async (): Promise<void> => {
-    if (!ready) return
-    const marked = strokes.length > 0 && base.width !== undefined && base.height !== undefined ? { mask: maskOf(strokes, base.width, base.height), area: areaOf(strokes, base.width, base.height), add: ask === 'added' } : {}
-    const group = await chat.act({ action: 'edit', image: base.id, change: change.trim(), ...marked })
-    if (group === undefined) return
-    setChange('')
+  const { width, height } = base
+  const marks = strokes.length > 0 && width !== undefined && height !== undefined ? () => ({ mask: maskOf(strokes, width, height), area: areaOf(strokes, width, height) }) : undefined
+  const run = async (action: Action): Promise<boolean> => {
+    const group = await chat.act(action)
+    if (group === undefined) return false
     const made = chat.state.view?.groups.find((one) => one.id === group)?.images[0]
     if (made !== undefined) showImage(session, made.id)
     reveal(group)
+    return true
+  }
+  const find = (what: { words: string } | { point: [number, number] }): void => {
+    if (search === 'running') return
+    setSearch('running')
+    void call<{ mask: string }>('find', { session, image: image.id, ...what }).then(({ mask }) => foundIn(mask)).then((found) => {
+      if (shown.current !== image.id) return
+      if (found !== undefined) { setStrokes((all) => [...all, found]); setWanted('') }
+      setSearch(found === undefined ? 'nothing' : undefined)
+    }).catch((problem: Error) => { if (shown.current === image.id) setSearch({ error: problem.message }) })
+  }
+
+  const apply = async (): Promise<void> => {
+    if (!ready) return
+    if (await run({ action: 'edit', image: base.id, change: change.trim(), ...(marks === undefined ? {} : { ...marks(), add: ask === 'added' }) })) setChange('')
   }
 
   const other = opened?.other === undefined ? undefined : images.find((one) => one.id === opened.other && one.status === 'done' && one !== image)
@@ -156,7 +176,7 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
   return (
     <div className="dcc dcc-panel">
       {other !== undefined && image.status === 'done' ? <Compare image={image} other={other} images={images} session={session} t={t} /> : image.status === 'done'
-        ? <Canvas image={image} strokes={strokes} marking={marking} brush={brush} onStroke={(stroke) => { setStrokes((all) => [...all, stroke]) }} t={t} />
+        ? <Canvas image={image} strokes={strokes} marking={marking} brush={brush} onStroke={(stroke) => { setStrokes((all) => [...all, stroke]) }} onPoint={pointing ? (point) => { find({ point }) } : undefined} t={t} />
         : (
           <div className="dcc-stage" data-empty style={{ aspectRatio: '1' }}>
             {image.preview !== undefined && <img src={imageUrl(image, false)} alt="" />}
@@ -174,9 +194,33 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
           </div>
           {marking && (
             <>
-              <label className="dcc-brush">{t('brush')}<input type="range" min="0.02" max="0.4" step="0.01" value={brush} onChange={(event) => { setBrush(Number(event.target.value)) }} /></label>
-              <p className="dcc-hint">{t('markHint')}</p>
+              {view.can.find && (
+                <>
+                  <div className="dcc-find">
+                    <input type="text" value={wanted} aria-label={t('find.label')} placeholder={t('find.example')} onChange={(event) => { setWanted(event.target.value) }} onKeyDown={(event) => {
+                      if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+                      event.preventDefault()
+                      if (wanted.trim() !== '') find({ words: wanted.trim() })
+                    }} />
+                    <button type="button" className="dcc-btn" disabled={wanted.trim() === '' || search === 'running'} onClick={() => { find({ words: wanted.trim() }) }}>{t(search === 'running' ? 'find.running' : 'find.start')}</button>
+                  </div>
+                  {search === 'nothing' && <p className="dcc-hint" role="status">{t('find.nothing')}</p>}
+                  {typeof search === 'object' && <p className="dcc-error" role="alert">{explain(search.error, t)}</p>}
+                  <div className="dcc-choice" role="group" aria-label={t('mark')}>
+                    <button type="button" className="dcc-btn" aria-pressed={!pointing} onClick={() => { setPointing(false) }}>{t('mark.paint')}</button>
+                    <button type="button" className="dcc-btn" aria-pressed={pointing} onClick={() => { setPointing(true) }}>{t('mark.point')}</button>
+                  </div>
+                </>
+              )}
+              {!pointing && <label className="dcc-brush">{t('brush')}<input type="range" min="0.02" max="0.4" step="0.01" value={brush} onChange={(event) => { setBrush(Number(event.target.value)) }} /></label>}
+              <p className="dcc-hint">{t(pointing ? 'mark.pointHint' : 'markHint')}</p>
             </>
+          )}
+          {marks !== undefined && (
+            <div className="dcc-repair">
+              <button type="button" className="dcc-btn" disabled={busy || base !== image} onClick={() => { void run({ action: 'repair', image: image.id, ...marks() }) }}>{t('fix.repair')}</button>
+              <p className="dcc-hint">{t('fix.repairHint')}</p>
+            </div>
           )}
           {(ask === 'marked' || ask === 'added') && (
             <div className="dcc-choice" role="group" aria-label={t('ask.marked')}>
@@ -200,6 +244,17 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
           {error !== undefined && <p className="dcc-error" role="alert">{explain(error, t)}</p>}
           <button type="submit" className="dcc-btn" data-primary disabled={!ready}>{t(busy ? 'applying' : 'apply')}</button>
         </form>
+      )}
+      {image.status === 'done' && other === undefined && (view.can.cutout || view.can.extend) && (
+        <section className="dcc-form">
+          {view.can.extend && (
+            <fieldset className="dcc-choice" disabled={busy}>
+              <legend>{t('fix.extend')}</legend>
+              {SIDES.map((side) => <button key={side} type="button" className="dcc-btn" onClick={() => { void run({ action: 'extend', image: image.id, side }) }}>{t(`fix.${side}`)}</button>)}
+            </fieldset>
+          )}
+          {view.can.cutout && <div className="dcc-actions"><button type="button" className="dcc-btn" disabled={busy} onClick={() => { void run({ action: 'cutout', image: image.id }) }}>{t('fix.cutout')}</button></div>}
+        </section>
       )}
       {versions.length > 1 && (
         <section>
