@@ -14,6 +14,7 @@ export function Tray({ sessionId, t, open }: { sessionId: string; t: Translate; 
   const picked = (view?.picks ?? []).flatMap((id) => images.find((image) => image.id === id) ?? [])
   // The bar stays mounted while it is hidden, so the next picks would find the last choice still open.
   if (choosing && picked.length === 0) setChoosing(false)
+  const drafts = picked.every((image) => image.draft === true)
   if (picked.length === 0 && error === undefined) return null
   const run = (action: Action): void => {
     setChoosing(false)
@@ -45,7 +46,9 @@ export function Tray({ sessionId, t, open }: { sessionId: string; t: Translate; 
             </div>
           ) : (
             <div className="dcc-actions" data-shrinks>
-              <button type="button" className="dcc-btn" disabled={busy} title={t('upscale')} aria-label={t('upscale')} onClick={() => { run({ action: 'upscale' }) }}><Icon name="upscale" /><span>{t('upscale')}</span></button>
+              {drafts
+                ? <button type="button" className="dcc-btn" disabled={busy} title={t('finish')} aria-label={t('finish')} onClick={() => { run({ action: 'finish' }) }}><Icon name="finish" /><span>{t('finish')}</span></button>
+                : <button type="button" className="dcc-btn" disabled={busy} title={t('upscale')} aria-label={t('upscale')} onClick={() => { run({ action: 'upscale' }) }}><Icon name="upscale" /><span>{t('upscale')}</span></button>}
               <button type="button" className="dcc-btn" disabled={busy} title={t('variations')} aria-label={t('variations')} onClick={() => { setChoosing(true) }}><Icon name="vary" /><span>{t('variations')}</span></button>
               <button type="button" className="dcc-btn" disabled={busy} title={t('edit')} aria-label={t('edit')} onClick={() => { open(sessionId, picked.at(-1)!.id) }}><Icon name="edit" /><span>{t('edit')}</span></button>
               {picked.length === 2 && <button type="button" className="dcc-btn" data-quiet title={t('menu.compare')} aria-label={t('menu.compare')} onClick={() => { open(sessionId, picked[0]!.id, picked[1]!.id) }}><Icon name="compare" /></button>}

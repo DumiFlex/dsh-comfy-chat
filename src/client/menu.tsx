@@ -8,8 +8,8 @@ import { Icon, type IconName } from './icons.tsx'
 import type { Translate } from './locales.ts'
 import { downloadUrl, imageUrl } from './store.ts'
 
-export type Choice = 'again' | 'edit' | 'compare' | 'copyImage' | 'copyPrompt' | 'download' | 'hide'
-const ICONS: Record<Choice, IconName> = { again: 'again', edit: 'edit', compare: 'compare', copyImage: 'copy', copyPrompt: 'text', download: 'download', hide: 'hide' }
+export type Choice = 'finish' | 'again' | 'edit' | 'compare' | 'copyImage' | 'copyPrompt' | 'download' | 'hide'
+const ICONS: Record<Choice, IconName> = { finish: 'finish', again: 'again', edit: 'edit', compare: 'compare', copyImage: 'copy', copyPrompt: 'text', download: 'download', hide: 'hide' }
 
 /** Saves without leaving the page; the DSH side gives the file its name. */
 export function save(address: string): void {

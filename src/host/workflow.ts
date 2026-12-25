@@ -44,6 +44,8 @@ export interface Values {
   image?: string
   options?: Record<string, unknown>
   model?: string
+  /** Small and with fewer steps. */
+  draft?: boolean
 }
 
 export class WorkflowError extends Error {}
@@ -299,15 +301,22 @@ export function chooseModel({ models }: Analysis, wanted: string | undefined, wo
   return hit
 }
 
+/** Where a number the sampler works with is written, closest to the sampler. */
+function nearest(workflow: ApiWorkflow, info: ObjectInfo, sampler: string, name: string): SpotRef | undefined {
+  for (const id of upstream(workflow, sampler)) {
+    const ref = name in workflow[id]!.inputs ? holder(workflow, info, [id, name], 'number') : undefined
+    if (ref !== undefined) return ref
+  }
+  return undefined
+}
+
 /** Steps and guidance are the two settings people adjust most. */
 function defaultOptions({ workflow, sampler }: Analysis, info: ObjectInfo): SpotRef[] {
   if (sampler === undefined) return []
   const out: SpotRef[] = []
   for (const name of ['steps', 'cfg', 'guidance']) {
-    for (const id of upstream(workflow, sampler)) {
-      const ref = name in workflow[id]!.inputs ? holder(workflow, info, [id, name], 'number') : undefined
-      if (ref !== undefined) { out.push(ref); break }
-    }
+    const ref = nearest(workflow, info, sampler, name)
+    if (ref !== undefined) out.push(ref)
   }
   return out
 }
@@ -364,6 +373,14 @@ export function checkOption(name: string, value: unknown, spec: unknown[] | unde
 /** Sizes are rounded to a multiple of 16, which image models need. */
 export const roundSize = (value: number): number => Math.min(4096, Math.max(64, Math.round(value / 16) * 16))
 
+/** Two fifths of the area is done in well under half the time. Much less, and models draw something else. */
+function draftSize(size: [number, number] | undefined): [number, number] | undefined {
+  if (size === undefined) return undefined
+  const area = size[0] * size[1]
+  const scale = Math.min(1, Math.sqrt(Math.max(area * 0.4, 448 * 448) / area))
+  return [size[0] * scale, size[1] * scale]
+}
+
 /** The workflow for one image. */
 export function fill(analysis: Analysis, values: Values, info: ObjectInfo, titles: Record<string, string> = {}): ApiWorkflow {
   const workflow = structuredClone(analysis.workflow)
@@ -382,15 +399,18 @@ export function fill(analysis: Analysis, values: Values, info: ObjectInfo, title
     if (analysis.image === undefined) throw new WorkflowError('This workflow does not load an image.')
     for (const ref of analysis.pictures) set(ref, values.image)
   }
-  if (values.width !== undefined && values.height !== undefined) {
-    for (const pair of analysis.sizes) { set(pair.width, roundSize(values.width)); set(pair.height, roundSize(values.height)) }
+  let size: [number, number] | undefined = values.width !== undefined && values.height !== undefined ? [values.width, values.height] : undefined
+  if (values.draft === true) size = draftSize(size ?? analysis.size)
+  if (size !== undefined) {
+    const [across, down] = size.map(roundSize) as [number, number]
+    for (const pair of analysis.sizes) { set(pair.width, across); set(pair.height, down) }
     if (analysis.sizeLinks !== undefined) {
       const [width, height] = analysis.sizeLinks.map((link) => link.join())
       for (const node of Object.values(workflow)) {
         for (const [name, value] of Object.entries(node.inputs)) {
           if (!isLink(value)) continue
-          if (value.join() === width) node.inputs[name] = roundSize(values.width)
-          else if (value.join() === height) node.inputs[name] = roundSize(values.height)
+          if (value.join() === width) node.inputs[name] = across
+          else if (value.join() === height) node.inputs[name] = down
         }
       }
     }
@@ -400,6 +420,12 @@ export function fill(analysis: Analysis, values: Values, info: ObjectInfo, title
     const ref = names.get(name)
     if (ref === undefined) throw new WorkflowError(`This workflow has no option "${name}". ${names.size === 0 ? 'It has no adjustable options.' : `Its options are: ${[...names.keys()].join(', ')}.`}`)
     set(ref, checkOption(name, value, specOf(info, workflow, ref)))
+  }
+  if (values.draft === true && analysis.sampler !== undefined) {
+    const at = nearest(workflow, info, analysis.sampler, 'steps')
+    const steps = at === undefined ? undefined : workflow[at[0]]!.inputs[at[1]]
+    // A model made for few steps falls apart with fewer.
+    if (at !== undefined && typeof steps === 'number' && steps > 12) set(at, Math.round(steps * 0.6))
   }
   for (const [node, input] of analysis.seeds) {
     const max = optionsOf(specOf(info, workflow, [node, input])).max

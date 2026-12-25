@@ -23,12 +23,13 @@ let shelf: ShelfImage[] = []
 const visited: string[] = []
 let detail: any
 const sent: { path: string; body: any }[] = []
-const show = (next: Partial<SessionView>): void => { view = { revision: ++revision, groups: [], sources: [], picks: [], editing: 'description', ...next } }
+const show = (next: Partial<SessionView>): void => { view = { revision: ++revision, groups: [], sources: [], picks: [], editing: 'description', wishes: {}, ...next } }
 globalThis.fetch = (async (address: string, init?: RequestInit) => {
   const path = address.slice(ROUTE.length + 1).split('?')[0]!
   let answer: unknown = { ...view, revision: ++revision }
   if (init !== undefined) sent.push({ path, body: JSON.parse(String(init.body)) })
   if (path === 'workflows') answer = [{ id: 'built-in', name: 'Built-in', source: 'built-in' }, { id: 'comfyui:qwen.json', name: 'qwen', source: 'comfyui' }]
+  if (path === 'choices') answer = { models: [{ name: 'sdxl/anime.safetensors' }, { name: 'photo.safetensors', note: 'people' }], usual: 'photo.safetensors', drafts: false, check: true }
   if (path === 'connection') answer = { ok: true, version: '0.50.0', device: 'Test GPU', workflows: 1 }
   if (path === 'shelf') answer = { revision: ++revision, images: shelf }
   if (path === 'discard') answer = { kept: 1 }
@@ -94,7 +95,7 @@ afterEach(async () => { await act(async () => { root?.unmount() }); root = undef
 const turn = (...calls: string[]) => ({ turn: { data: { get: () => ({ calls }) } } })
 
 test('uses its own places in DSH and leaves the attachment strip alone', () => {
-  assert.deepEqual(Object.keys(views).sort(), ['conversation.chat.turnTail', 'conversation.input.dock', 'main', 'plugins.bundle.config', 'shell.overlay', 'sidebar.panellist', 'sidebar.right.pane.tab'])
+  assert.deepEqual(Object.keys(views).sort(), ['conversation.chat.turnTail', 'conversation.input.dock', 'conversation.input.left', 'main', 'plugins.bundle.config', 'shell.overlay', 'sidebar.panellist', 'sidebar.right.pane.tab'])
   assert.equal(document.querySelectorAll(`style[data-plugin="${ID}"]`).length, 1)
 })
 
@@ -358,4 +359,57 @@ test('settings: a workflow keeps how its model likes to be asked, and the words 
   assert.equal(sent.at(-1)!.body.setup.start, 'masterpiece')
   await choose(labelled('Always avoid'), 'worst quality')
   assert.equal(sent.at(-1)!.body.setup.avoid, 'worst quality')
+})
+
+test('message box: shape, number, model, drafts and prompt check for this chat', async () => {
+  show({ wishes: { shape: 'tall', count: 3 } })
+  await render('conversation.input.left')
+  assert.match(container.textContent!, /9:16 · 3/)
+  await press('Settings for new images: 9:16 · 3')
+  const pop = document.querySelector('.dcc-wishes')!
+  const within = (label: string): HTMLElement => {
+    const found = [...pop.querySelectorAll<HTMLElement>('button, input, select')].find((one) => one.getAttribute('aria-label') === label || one.textContent === label || (one as HTMLInputElement).labels?.[0]?.textContent?.startsWith(label))
+    assert.ok(found, label)
+    return found
+  }
+  const wished = async (label: string): Promise<unknown> => { await act(async () => { within(label).click() }); await settle(); assert.equal(sent.at(-1)!.path, 'wish'); return sent.at(-1)!.body.wishes }
+  assert.equal(within('9:16').getAttribute('aria-pressed'), 'true')
+  assert.deepEqual(await wished('16:9'), { shape: 'wide', count: 3 })
+  assert.deepEqual(await wished('4'), { shape: 'tall', count: 4 })
+  assert.deepEqual(await wished('Drafts first'), { shape: 'tall', count: 3, drafts: true })
+  assert.equal((within('Show me the prompt first') as HTMLInputElement).checked, true, 'the plugin setting is what counts until changed here')
+  assert.deepEqual(await wished('Show me the prompt first'), { shape: 'tall', count: 3, check: false })
+  assert.deepEqual(await wished('Reset'), {})
+  const model = within('Model') as HTMLSelectElement
+  assert.deepEqual([...model.options].map((one) => one.textContent), ['Usual: photo', 'anime', 'photo (people)'])
+  await act(async () => { model.value = 'sdxl/anime.safetensors'; model.dispatchEvent(new window.Event('change', { bubbles: true })) })
+  assert.deepEqual(sent.at(-1)!.body.wishes, { shape: 'tall', count: 3, model: 'sdxl/anime.safetensors' })
+  await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  assert.equal(document.querySelector('.dcc-wishes'), null)
+})
+
+test('gallery: a prompt that waits for the person can be changed, sent or declined', async () => {
+  show({ groups: [{ id: 'g1', callId: 'c', kind: 'generate', sources: [], asking: ['a fox', 'a cat'], images: [image(1, { status: 'asking' }), image(2, { status: 'asking' })] }] })
+  await render('conversation.chat.turnTail', turn('c'))
+  assert.equal(container.querySelectorAll('.dcc-tile').length, 0)
+  const boxes = [...container.querySelectorAll('textarea')]
+  assert.deepEqual(boxes.map((box) => box.value), ['a fox', 'a cat'])
+  await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!.call(boxes[0], 'a red fox'); boxes[0]!.dispatchEvent(new window.Event('input', { bubbles: true })) })
+  await press('Make the images')
+  assert.deepEqual(sent.at(-1), { path: 'approve', body: { session: `s${session}`, group: 'g1', prompts: ['a red fox', 'a cat'] } })
+  await press('Do not make them')
+  assert.deepEqual(sent.at(-1)!.body, { session: `s${session}`, group: 'g1' })
+})
+
+test('drafts are named as such and can be finished, from the bar and from the menu', async () => {
+  show({ picks: ['i1'], groups: [{ id: 'g1', callId: 'c', kind: 'generate', sources: [], images: [image(1, { draft: true }), image(2)] }] })
+  await render('conversation.chat.turnTail', turn('c'))
+  assert.match(container.textContent!, /1 · draft/)
+  await press('More for image 1')
+  await press('Finish')
+  assert.deepEqual(sent.at(-1)!.body, { session: `s${session}`, action: 'finish', images: ['i1'] })
+  await act(async () => { root?.unmount() })
+  await render('conversation.input.dock')
+  await press('Finish')
+  assert.deepEqual(sent.at(-1)!.body, { session: `s${session}`, action: 'finish' })
 })

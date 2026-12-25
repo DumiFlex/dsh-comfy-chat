@@ -60,6 +60,20 @@ export const CSS = `
 .dcc-error span{flex:1}.dcc-error+.dcc-row{margin-top:8px}
 @container (max-width:540px){[data-shrinks] .dcc-btn{padding:0 9px}[data-shrinks] .dcc-btn span{display:none}.dcc-count{overflow:hidden;font-size:0}}
 
+.dcc-asking{padding:14px;border:1px solid var(--dcc-line);border-radius:14px}.dcc-asking strong{font-weight:600}
+.dcc-asking textarea{width:100%;resize:vertical}
+
+.dcc-wish{display:inline-flex;align-items:center;gap:6px;min-width:28px;height:28px;padding:0 6px;border:0;border-radius:8px;background:transparent;color:var(--dcc-soft);font-size:13px;white-space:nowrap;cursor:pointer}
+.dcc-wish:hover,.dcc-wish[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover,#8882)}
+.dcc-wish[data-set]{color:var(--dcc-ink)}
+@media(max-width:640px){.dcc-wish span{display:none}}
+.dcc-wishes{position:fixed;z-index:1000;display:flex;flex-direction:column;gap:14px;width:min(340px,calc(100vw - 16px));max-height:calc(100vh - 80px);overflow-y:auto;padding:14px;border:1px solid var(--dcc-line);border-radius:14px;background:var(--dsw-alias-bg-base,var(--dcc-base));box-shadow:0 8px 28px #0003}
+.dcc-wishes header{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;font-weight:600}
+.dcc-wishes .dcc-choice legend{float:none;margin:0 0 4px}
+.dcc-wishes .dcc-choice .dcc-btn{padding:0 10px}
+.dcc-ratio{display:block;height:12px;border:1.5px solid currentColor;border-radius:2px}
+.dcc-wishes .dcc-tick>span{display:flex;flex-direction:column}.dcc-wishes select{width:100%}
+
 .dcc-panel{display:flex;flex-direction:column;gap:14px;height:100%;padding:16px;overflow-y:auto}
 .dcc-stage{position:relative;flex:none;width:100%;margin:0 auto;border-radius:12px;overflow:hidden;background:var(--dcc-fill)}
 .dcc-stage img,.dcc-stage canvas{position:absolute;inset:0;display:block;width:100%;height:100%;user-select:none}

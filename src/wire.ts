@@ -6,8 +6,9 @@ export const ROUTE = `/plugins/${ID}`
 export const TURN_KEY = 'comfyChat'
 
 /** gone: it was made, and its file was deleted since. */
-export type Status = 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'gone'
-export type GroupKind = 'generate' | 'again' | 'upscale' | 'variation' | 'edit'
+/** "asking": the user reads the prompt before anything runs. */
+export type Status = 'asking' | 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'gone'
+export type GroupKind = 'generate' | 'again' | 'upscale' | 'variation' | 'edit' | 'finish'
 export type ImageKind = Exclude<GroupKind, 'again'> | 'source'
 
 export interface ImageView {
@@ -30,6 +31,8 @@ export interface ImageView {
   height?: number
   seed?: number
   workflow: string
+  /** Made small and quick, to be finished if the user likes it. */
+  draft?: boolean
   /** It is known how to make more of these. */
   again?: boolean
   /** The user does not want to see it in the chat. */
@@ -47,6 +50,8 @@ export interface GroupView {
   sources: number[]
   strength?: 'small' | 'big'
   change?: string
+  /** Prompts the user is asked to read first. */
+  asking?: string[]
   images: ImageView[]
 }
 
@@ -58,7 +63,15 @@ export interface SessionView {
   picks: string[]
   /** Whether edits follow instructions or repaint from a description. */
   editing: 'instruction' | 'description'
+  wishes: Wishes
 }
+
+export const SHAPES = { square: [1, 1], portrait: [3, 4], tall: [9, 16], landscape: [4, 3], wide: [16, 9] } as const
+export type Shape = keyof typeof SHAPES
+/** What the user set at the message box for the new images of one chat. */
+export interface Wishes { shape?: Shape; count?: number; model?: string; drafts?: boolean; check?: boolean }
+/** What there is to choose from at the message box. */
+export interface Choices { models: ModelChoice[]; usual?: string; drafts: boolean; check: boolean }
 
 /** An image on the page that shows the images of every chat. */
 export interface ShelfImage extends Pick<ImageView, 'id' | 'n' | 'prompt' | 'change' | 'width' | 'height' | 'workflow' | 'model'> {
@@ -74,6 +87,7 @@ export interface Area { x: number; y: number; width: number; height: number }
 
 export type Action =
   | { action: 'upscale' }
+  | { action: 'finish'; images?: string[] }
   | { action: 'vary'; strength: 'small' | 'big' }
   | { action: 'edit'; image: string; change: string; mask?: string; area?: Area; /** Something new goes into the marked area, instead of changing what is there. */ add?: boolean }
   | { action: 'again'; image: string; prompt?: string; sameSeed?: boolean }
@@ -133,6 +147,8 @@ export interface Settings {
   imagesPerRequest: number
   showImagesToModel: 'ask' | 'always' | 'never'
   livePreviews: boolean
+  draftsFirst: boolean
+  checkPrompt: boolean
   generateWorkflow: string
   upscaleWorkflow: string
   variationWorkflow: string
@@ -145,6 +161,8 @@ export const DEFAULTS: Settings = {
   imagesPerRequest: 4,
   showImagesToModel: 'ask',
   livePreviews: true,
+  draftsFirst: false,
+  checkPrompt: false,
   generateWorkflow: '',
   upscaleWorkflow: '',
   variationWorkflow: '',

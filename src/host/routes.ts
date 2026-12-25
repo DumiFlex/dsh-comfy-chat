@@ -67,6 +67,7 @@ export async function handle(ctx: Context, { comfy, studio, library }: RouteCont
         case 'shelf': return json(studio.shelf(ask('revision')))
         case 'image': return await sendImage(comfy, studio, url, res)
         case 'images': return await sendImages(studio, ask('ids').split(',').filter(Boolean), res)
+        case 'choices': return json(await studio.choices())
         case 'workflows': return json(await library.list())
         case 'workflow': return json(await library.detail(ask('id')))
         default: throw new Refused(404, 'Unknown address.')
@@ -78,6 +79,8 @@ export async function handle(ctx: Context, { comfy, studio, library }: RouteCont
     switch (name) {
       case 'pick': studio.pick(session, typeof body.toggle === 'string' ? body.toggle : null); return json(studio.view(session))
       case 'hide': studio.hide(session, String(body.image)); return json(studio.view(session))
+      case 'wish': studio.wish(session, isRecord(body.wishes) ? body.wishes : {}); return json(studio.view(session))
+      case 'approve': await approve(studio, session, String(body.group), body.prompts); return json(studio.view(session))
       case 'cancel': await studio.cancel(session, String(body.image)); return json(studio.view(session))
       case 'act': await act(studio, session, body); return json(studio.view(session))
       case 'discard': return json({ kept: await studio.discard(Array.isArray(body.images) ? body.images.map(String) : []) })
@@ -100,6 +103,17 @@ function areaOf(area: Area | undefined): Area | undefined {
   return [x, y, width, height].every((part) => typeof part === 'number' && part >= 0 && part <= 1) && width > 0 && height > 0 ? { x, y, width, height } : undefined
 }
 
+async function approve(studio: Studio, session: string, group: string, prompts: unknown): Promise<void> {
+  const before = studio.view(session).groups.find((one) => one.id === group)
+  if (before?.asking === undefined) return
+  const made = before.images.map((image) => image.n).join(', ')
+  const wanted = Array.isArray(prompts) ? prompts.map(String) : undefined
+  await studio.approve(session, group, wanted)
+  const changed = wanted?.filter((prompt, at) => prompt.trim() !== '' && prompt.trim() !== before.asking![at]) ?? []
+  studio.note(session, wanted === undefined ? `The user read the prompt and decided against making ${made}.`
+    : `The user agreed to the prompt, and ${made} started.${changed.length === 0 ? '' : ` They changed it to: ${changed.map((prompt) => JSON.stringify(prompt.trim().slice(0, 600))).join(', ')}.`}`)
+}
+
 async function act(studio: Studio, session: string, action: Action): Promise<void> {
   const picks = studio.view(session).picks
   const numbers = (ids: string[]): string => studio.resolveIds(session, ids).join(', ')
@@ -108,6 +122,12 @@ async function act(studio: Studio, session: string, action: Action): Promise<voi
       const from = numbers(picks)
       const { numbers: made } = await studio.upscale(session, picks)
       return studio.note(session, `The user upscaled ${from} into ${made.join(', ')}.`)
+    }
+    case 'finish': {
+      const ids = Array.isArray(action.images) ? action.images.map(String) : picks
+      const from = numbers(ids)
+      const { numbers: made } = await studio.finish(session, ids)
+      return studio.note(session, `The user had ${from} finished at full size: ${made.join(', ')}.`)
     }
     case 'vary': {
       const from = numbers(picks)

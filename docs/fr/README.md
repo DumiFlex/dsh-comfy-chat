@@ -21,6 +21,7 @@ Demandez une image dans le chat : *« quatre versions d’un renard dans la ne
 
 - **Les images apparaissent sous la réponse** et prennent forme pendant que ComfyUI travaille. Le chat reste libre pendant ce temps. Cliquez sur une image en cours de création pour annuler seulement celle-là.
 - **Cliquez sur des images pour les sélectionner.** Une barre au-dessus de la zone de message propose alors **Agrandir**, **Variantes** et **Modifier**. Ces actions s’exécutent directement dans ComfyUI, sans attendre le modèle du chat ni consommer ses tokens.
+- **Le bouton de réglages de la zone de message** vaut pour les nouvelles images de ce chat : format, nombre et modèle. **D’abord des brouillons** en crée de petites, rapidement ; sélectionnez les bonnes et appuyez sur **Finaliser**. Avec **Me montrer d’abord le prompt**, rien ne démarre avant que vous l’ayez lu, et vous pouvez le modifier.
 - **Le menu … d’une image** propose plus : d’autres images semblables, une comparaison avec une autre, la copie de l’image ou de son prompt, le téléchargement et le masquage. Dans la barre latérale, vous pouvez aussi changer le prompt et relancer.
 - **Ou dites-le simplement :** *« agrandis la 2 et la 3 »*, *« celle-ci, mais de nuit »*. Le modèle du chat connaît les numéros et votre sélection. Vous pouvez aussi demander plusieurs images différentes d’un coup : *« un renard, un chat et une chouette, une image chacun »*.
 - **Modifier** ouvre l’image à côté du chat. Décrivez le changement pour toute l’image, ou peignez sur une zone : tout ce qui est en dehors de votre marque reste exactement comme avant. Vous pouvez revenir à n’importe quelle version. Pour une zone marquée, vous choisissez de changer ce qui s’y trouve ou d’y ajouter quelque chose.
@@ -58,6 +59,8 @@ Il ne télécharge jamais rien. Sans jeu complet, il repeint l’image à partir
 | Nom de la clé API | vide | Nom d’un identifiant DSH ou d’une variable d’environnement, pour un ComfyUI protégé par une connexion |
 | Nouvelles images, Modifier, Agrandir, Variantes | automatique | Le workflow que chacun exécute. Pour la modification, automatique signifie un modèle d’édition si vous en avez un |
 | Images par demande | 4 | Quand vous ne précisez pas combien |
+| D’abord des brouillons | désactivé | Les nouvelles images sont d’abord petites et rapides, à finaliser ensuite |
+| Me montrer d’abord le prompt | désactivé | Rien ne démarre sans votre accord |
 | Montrer les images au modèle du chat | quand vous le demandez | Ou toujours, ou jamais |
 | Aperçus en direct | activé | |
 

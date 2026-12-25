@@ -6,7 +6,7 @@ import { TURN_KEY, type GroupView, type ImageView } from '../wire.ts'
 import { Icon } from './icons.tsx'
 import { explain, type Translate } from './locales.ts'
 import { ImageMenu, type Choice } from './menu.tsx'
-import { allImages, counterpart, imageUrl, reveal, useChat } from './store.ts'
+import { allImages, counterpart, imageUrl, reveal, short, useChat } from './store.ts'
 
 export interface GalleryProps {
   sessionId: string
@@ -27,23 +27,23 @@ function heading(group: GroupView, sources: ImageView[], t: Translate): string |
     case 'upscale': return t('group.upscale', { from })
     case 'variation': return t(group.strength === 'big' ? 'group.big' : 'group.small', { from })
     case 'again': return t(group.change === undefined ? 'group.again' : 'group.prompt', { from })
+    case 'finish': return t('group.finish', { from })
     case 'edit': return t('group.edit', { from, change: group.change ?? '' })
   }
 }
 
-const KIND = { generate: undefined, source: undefined, upscale: 'upscaled', variation: 'variation', edit: 'edited' } as const
-
-/** Only the file name tells models apart; folders and endings take up room. */
-const short = (model: string): string => model.replace(/^.*[\\/]/, '').replace(/\.\w+$/, '')
+const KIND = { generate: undefined, source: undefined, upscale: 'upscaled', variation: 'variation', edit: 'edited', finish: 'finished' } as const
 
 function badge(image: ImageView, t: Translate, compare: boolean): string {
-  const kind = KIND[image.kind]
+  const kind = image.draft === true ? 'draft' : KIND[image.kind]
   switch (image.status) {
     case 'queued': return `${image.n} · ${t('waiting')}`
     case 'running': return `${image.n} · ${Math.round((image.progress ?? 0) * 100)}%`
     case 'gone': return String(image.n)
-    case 'done': if (compare && image.model !== undefined) return `${image.n} · ${short(image.model)}`
+    case 'done': if (compare && image.model !== undefined) return [image.n, short(image.model), ...(image.draft === true ? [t('draft')] : [])].join(' · ')
       return kind === undefined ? String(image.n) : `${image.n} · ${t(kind)}`
+    // Not shown as an image: see Asking.
+    case 'asking': return String(image.n)
     default: return `${image.n} · ${t(image.status)}`
   }
 }
@@ -65,9 +65,10 @@ function Tile({ image, picked, session, t, open, compare }: { compare: boolean; 
   const label = making ? t('cancel', { n }) : done ? t(picked ? 'unpick' : 'pick', { n }) : `${t('image', { n })}, ${t(image.status as 'failed' | 'cancelled' | 'gone')}`
   const press = (): void => { void (making ? chat.cancel(image.id) : chat.pick(image.id)) }
   const other = done ? counterpart(allImages(view), image) : undefined
-  const choices: Choice[] = [...(image.again === true ? ['again' as const] : []), 'edit', ...(other === undefined ? [] : ['compare' as const]), 'copyImage', ...(image.prompt === '' ? [] : ['copyPrompt' as const]), 'download', 'hide']
+  const choices: Choice[] = [...(image.draft === true ? ['finish' as const] : []), ...(image.again === true ? ['again' as const] : []), 'edit', ...(other === undefined ? [] : ['compare' as const]), 'copyImage', ...(image.prompt === '' ? [] : ['copyPrompt' as const]), 'download', 'hide']
   const run = (choice: Choice): void => {
     if (choice === 'again') void chat.act({ action: 'again', image: image.id }).then(reveal)
+    else if (choice === 'finish') void chat.act({ action: 'finish', images: [image.id] }).then(reveal)
     else if (choice === 'hide') void chat.hide(image.id)
     else open(session, image.id, choice === 'compare' ? other?.id : undefined)
   }
@@ -93,6 +94,25 @@ function Tile({ image, picked, session, t, open, compare }: { compare: boolean; 
         <button type="button" className="dcc-btn dcc-retry" onClick={() => { void chat.act({ action: 'retry', image: image.id }) }}><Icon name="retry" />{t('retry')}</button>
       )}
     </div>
+  )
+}
+
+/** The prompts of images that have not started, to read, change, and send or decline. */
+function Asking({ group, prompts, t, answer }: { group: string; prompts: string[]; t: Translate; answer(prompts?: string[]): Promise<boolean> }): ReactNode {
+  const [texts, setTexts] = useState(prompts)
+  const [sending, setSending] = useState(false)
+  const send = (chosen?: string[]): void => { setSending(true); void answer(chosen).finally(() => { setSending(false) }) }
+  return (
+    <section className="dcc-asking dcc-form" data-dcc-group={group} aria-label={t('check.title')}>
+      <strong>{t('check.title')}</strong>
+      {texts.map((text, at) => (
+        <textarea key={at} aria-label={prompts.length === 1 ? t('prompt') : t('check.prompt', { n: at + 1 })} value={text} rows={3} disabled={sending} onChange={(event) => { setTexts(texts.with(at, event.target.value)) }} />
+      ))}
+      <div className="dcc-actions">
+        <button type="button" className="dcc-btn" data-primary disabled={sending || texts.some((text) => text.trim() === '')} onClick={() => { send(texts) }}>{t('check.go')}</button>
+        <button type="button" className="dcc-btn" disabled={sending} onClick={() => { send() }}>{t('check.no')}</button>
+      </div>
+    </section>
   )
 }
 
@@ -132,6 +152,7 @@ function Groups({ calls, session, t, open }: { calls: string[]; session: string;
   return (
     <div className="dcc dcc-gallery" onKeyDown={walk}>
       {groups.map((group) => {
+        if (group.asking !== undefined) return <Asking key={group.id} group={group.id} prompts={group.asking} t={t} answer={(prompts) => chat.approve(group.id, prompts)} />
         const images = all ? group.images : group.images.filter((image) => image.hidden !== true)
         if (images.length === 0) return null
         const title = heading(group, view.sources, t)
