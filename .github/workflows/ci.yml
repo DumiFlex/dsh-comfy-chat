@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [dev]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
@@ -35,3 +35,13 @@ jobs:
           node-version: 22.19
       - name: The built plugin loads on the oldest supported Node
         run: node -e "import('./lib/index.js').then(m => { if (typeof m.apply !== 'function') process.exit(1) })"
+
+  # The one check the branch rules ask for, whatever systems the tests run on.
+  check:
+    name: check
+    if: always()
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: '[ "${{ needs.test.result }}" = "success" ]'
