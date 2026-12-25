@@ -205,14 +205,19 @@ class Shelf {
     for (const listener of this.#listeners) listener()
   }
 
-  /** Returns how many files had to stay, or undefined when nothing could be tried. */
   fail(error: string): void { this.#set({ error }) }
 
-  async discard(images: string[]): Promise<number | undefined> {
+  /** Returns how many files had to stay, or undefined when it stopped early. */
+  async discard(images: string[], left: (count: number) => void): Promise<number | undefined> {
+    let stayed = 0
     try {
-      const { kept } = await call<{ kept: number }>('discard', { images })
+      // Each file is checked before it goes, so many take a while. In parts, the person sees it move.
+      for (let at = 0; at < images.length; at += 20) {
+        left(images.length - at)
+        stayed += (await call<{ kept: number }>('discard', { images: images.slice(at, at + 20) })).kept
+      }
       this.#set({ error: undefined })
-      return kept
+      return stayed
     } catch (error) {
       this.#set({ error: error instanceof Error ? error.message : String(error) })
       return undefined

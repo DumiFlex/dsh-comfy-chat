@@ -77,6 +77,20 @@ export const CSS = `
 .dcc-wishes .dcc-tick>span{display:flex;flex-direction:column}.dcc-wishes select{width:100%}
 
 .dcc-panel{display:flex;flex-direction:column;gap:14px;height:100%;padding:16px;overflow-y:auto}
+.dcc-marker{container-type:inline-size;display:flex;flex-direction:column;gap:10px;flex:none;outline:none!important}
+.dcc-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}.dcc-tools>div{display:flex;align-items:center;gap:4px}
+.dcc-btn[data-icon]{width:32px;padding:0}
+.dcc-tools output{min-width:42px;font-size:12px;text-align:center;color:var(--dcc-soft)}
+.dcc-tools .dcc-brush{flex:1 1 200px}
+.dcc-view{--dcc-high:60vh;overflow:hidden;border-radius:12px}
+.dcc-view[data-zoomed]{height:min(var(--dcc-high),100cqw/var(--dcc-ratio));overflow:auto}
+.dcc-view .dcc-stage{width:calc(min(100%,var(--dcc-high)*var(--dcc-ratio))*var(--dcc-zoom));aspect-ratio:var(--dcc-ratio)}.dcc-view[data-zoomed] .dcc-stage{border-radius:0}
+.dcc-ring{position:absolute;aspect-ratio:1;border:1.5px solid #fff;border-radius:50%;corner-shape:round;box-shadow:0 0 0 1px #000,inset 0 0 0 1px #000;transform:translate(-50%,-50%);pointer-events:none}.dcc-ring[data-erase]{border-style:dashed}.dcc-ring[hidden]{display:none}
+/* Other plugins keep dialogs off the edges of the window. This one fills it. */
+.dcc-large{position:fixed;inset:0;max-width:none!important;max-height:none!important;z-index:1000;display:flex;flex-direction:column;gap:10px;padding:14px 16px;background:var(--dcc-base);outline:none!important}
+.dcc-large .dcc-tools .dcc-brush{flex:0 1 260px}.dcc-large .dcc-btn[data-primary]{margin-left:auto}
+.dcc-large .dcc-view{display:flex;flex:1;min-height:0;height:auto;container-type:size;--dcc-high:100cqh}
+.dcc-large .dcc-stage{margin:auto}
 .dcc-stage{position:relative;flex:none;width:100%;margin:0 auto;border-radius:12px;overflow:hidden;background:var(--dcc-fill)}
 .dcc-stage img,.dcc-stage canvas{position:absolute;inset:0;display:block;width:100%;height:100%;user-select:none}
 .dcc-stage canvas{opacity:.55;pointer-events:none}
@@ -111,19 +125,22 @@ export const CSS = `
 .dcc-overlay .dcc-panel{flex:1;min-height:0}
 
 /* Same measures as DSH's own pages, so switching between them moves nothing. */
-.dcc-shelf{width:100%;height:100%;overflow:auto;scrollbar-gutter:stable;background:var(--dcc-base)}
+.dcc-shelf{outline:none!important;width:100%;height:100%;overflow:auto;scrollbar-gutter:stable;background:var(--dcc-base)}
 .dcc-shelf-page{display:flex;flex-direction:column;gap:16px;max-width:calc(960px + 2*clamp(24px,4vw,48px));margin:0 auto;padding:0 clamp(20px,4vw,48px) 48px}
 .dcc-shelf header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 16px;padding-top:28px}
 [data-platform=darwin] .dcc-shelf header{padding-top:calc(28px + var(--dsh-frame-top-clearance,0px))}
 .dcc-shelf h1{margin:0;font-size:20px;line-height:28px;font-weight:500}
 .dcc-shelf h2{margin:8px 0 10px;font-size:13px;line-height:20px;font-weight:500;color:var(--dcc-soft)}
-.dcc-shelf header input{flex:0 1 260px}
+.dcc-shelf header input{flex:1}
 .dcc-shelf .dcc-pick img{object-fit:cover}
 .dcc-shelf .dcc-views a{display:grid;place-items:center;width:26px;height:26px;border-radius:7px;color:inherit!important}
 .dcc-shelf .dcc-views a:hover{background:var(--dcc-fill)}
 .dcc-shelf-page>.dcc-btn{align-self:center}
+.dcc-shelf header>div{display:flex;flex:0 1 400px;gap:8px}.dcc-shelf header .dcc-btn{min-height:36px}
+.dcc-shelf-day{position:relative;display:flex;align-items:center;gap:10px;min-height:26px;margin:8px 0 10px}.dcc-shelf-day h2{margin:0}
+.dcc-shelf-day .dcc-mark{position:static;flex:none}.dcc-shelf section:hover .dcc-shelf-day .dcc-mark,.dcc-shelf[data-selecting] .dcc-mark{opacity:1}
 .dcc-shelf-bar{position:sticky;top:8px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 8px 8px 14px;border:1px solid var(--dcc-line);border-radius:12px;background:var(--dcc-base)}
-.dcc-shelf-bar>span{flex:1 1 200px;font-size:13px}
+.dcc-shelf-bar>span{flex:1 1 200px;font-size:13px}.dcc-shelf-bar small{display:block;font-size:12px!important}
 .dcc-btn[data-danger]{border-color:var(--dcc-bad);color:var(--dcc-bad)}
 .dcc-mark{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:26px;height:26px;padding:0;border:2px solid var(--dcc-soft);border-radius:50%;background:var(--dcc-over);color:var(--dsw-alias-label-primary-foreground,#fff);cursor:pointer;opacity:0}
 .dcc-mark[aria-checked=true]{border-color:var(--dcc-accent);background:var(--dcc-accent)}
