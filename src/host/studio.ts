@@ -176,6 +176,8 @@ export class Studio {
     return ids.flatMap((id) => items.find((item) => item.id === id)?.n ?? [])
   }
 
+  promptOf(sessionId: string, id: string): string { return this.#sessions.get(sessionId)?.items.find((item) => item.id === id)?.prompt ?? '' }
+
   // Making images
 
   async generate(sessionId: string, callId: string, request: GenerateRequest): Promise<Started> {
@@ -280,7 +282,7 @@ export class Studio {
       const near = request.area !== undefined && item.width !== undefined && item.height !== undefined ? closeUp(request.area, item.width, item.height, pixelsOf(analysis.size)) : undefined
       const base: Partial<Values> = item.recipe?.workflow === loaded.id ? item.recipe.values : {}
       const model = request.model === undefined && base.model !== undefined ? base.model : chooseModel(analysis, request.model, loaded.name)
-      const values: Values = { ...base, model, prompt, seed, options: { ...base.options, ...request.options } }
+      const values: Values = { ...base, model, prompt, negative: without(base.negative, request.change), seed, options: { ...base.options, ...request.options } }
       plans.push({
         ...shared, name: loaded.name, model, recipe: { workflow: loaded.id, values: { ...values, prompt: request.mask === undefined ? prompt : item.prompt } },
         prompt: request.mask === undefined ? prompt : item.prompt,
@@ -288,7 +290,7 @@ export class Studio {
       })
     }
     const started = await this.#start(session, { callId: callId ?? this.#home(session, items), kind: 'edit', change: requests[0]!.change, sources: items.map((item) => item.n) }, plans)
-    return repainted ? { ...started, note: 'No edit workflow is chosen in the plugin settings, so the picture is painted anew from the description. Colors and details may not follow: say that you tried the change, not that it worked.' } : started
+    return repainted ? { ...started, note: 'No edit workflow is chosen in the plugin settings, so the picture is painted anew from the description. Colors rarely change this way: say that you tried the change, not that it worked, and that an edit workflow follows instructions better.' } : started
   }
 
   /** Runs a failed or cancelled image again, as it was. */
@@ -557,6 +559,13 @@ export function pickSize(request: { width?: number; height?: number }, own: [num
 const pixelsOf = (own: [number, number] | undefined): number => (own === undefined ? 1024 * 1024 : own[0] * own[1])
 const shapeOf = (size: { width: number; height: number } | undefined): [number, number] | undefined => size && [roundSize(size.width), roundSize(size.height)]
 const sizeOf = ({ width, height }: Item): [number, number] | undefined => (width === undefined || height === undefined ? undefined : [width, height])
+
+/** What was once unwanted must not work against a change that asks for it. */
+export function without(negative: string | undefined, change: string): string | undefined {
+  const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []
+  const wanted = new Set(words(change))
+  return negative?.split(',').filter((part) => !words(part).some((word) => wanted.has(word))).join(',').trim()
+}
 
 /** An edited picture keeps its proportions, at about the size the workflow is made for. */
 function sameShape({ width, height }: Item, own: [number, number] | undefined): { width: number; height: number } | undefined {

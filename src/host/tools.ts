@@ -109,9 +109,10 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
     parameters: {
       type: 'object',
       properties: {
-        prompt: { type: 'string', description: 'What the picture shows: subject, setting, style, light. Write it out in the language image models know best, English, unless the picture must contain other text. Leave out only to run a workflow with its own saved prompt.' },
+        prompt: { type: 'string', description: 'What the picture shows: subject, setting, style, light. Write it out in the language image models know best, English, unless the picture must contain other text. To run a workflow with its own saved prompt, leave this out and set "own_prompt".' },
+        own_prompt: { type: 'boolean', description: 'Use the prompt saved in the workflow, for example one that fills in wildcards.' },
         negative_prompt: { type: 'string', description: 'What to avoid. Only if the user mentions it.' },
-        count: { type: 'integer', minimum: 1, maximum: MAX_IMAGES, description: 'How many versions. Leave out for the user\'s usual number.' },
+        count: { type: 'integer', minimum: 1, maximum: MAX_IMAGES, description: 'How many versions. Set 1 for "one picture" or "run it once". Leave out only when the user gives no number; then their usual number is made.' },
         width: { type: 'integer', description: 'In pixels. Leave out unless a size or shape is wanted; keep the total near one megapixel.' },
         height: { type: 'integer' },
         seed: { type: 'integer', minimum: 0, description: 'Only to repeat an earlier result.' },
@@ -121,7 +122,10 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
     },
     output,
     async execute(args, exec) {
-      const prompt = typeof args.prompt === 'string' && args.prompt.trim() !== '' ? args.prompt : undefined
+      const prompt = args.own_prompt !== true && typeof args.prompt === 'string' && args.prompt.trim() !== '' ? args.prompt : undefined
+      if (prompt === undefined && args.own_prompt !== true) throw new WorkflowError('Give a prompt, or set own_prompt to use the one saved in the workflow.')
+      // ComfyUI would draw this sentence.
+      if (prompt !== undefined && prompt.length < 100 && /\b(own|saved)\b.*\bprompt\b/i.test(prompt)) throw new WorkflowError('This prompt is an instruction, not a picture. To use the prompt saved in the workflow, leave out "prompt" and set own_prompt.')
       studio.knowsWorkflow(sessionIdOf(exec.agent))
       const started = await studio.generate(sessionIdOf(exec.agent), callOf(exec), {
         prompt, negative: args.negative_prompt, count: args.count, width: args.width, height: args.height, seed: args.seed, options: args.options, models: Array.isArray(args.models) ? args.models.map(String) : undefined,
@@ -163,6 +167,11 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
       if (args.action !== 'edit') throw new WorkflowError('action must be edit, upscale or vary.')
       if (typeof args.change !== 'string' || args.change.trim() === '') throw new WorkflowError('Say what should change.')
       const id = typeof args.workflow === 'string' && args.workflow !== '' ? (await library.find(args.workflow)).id : undefined
+      const known = ids.some((one) => studio.promptOf(session, one) !== '')
+      if (id === undefined && settings().editWorkflow === '' && known && (typeof args.description !== 'string' || args.description.trim() === '')) {
+        const fitting = (await library.overview()).filter((item) => item.kind === 'edit' && item.problem === undefined).slice(0, 8).map((item) => `"${item.name}"`)
+        throw new WorkflowError(`The user has not chosen an edit workflow. ${fitting.length === 0 ? '' : `Workflows that change an image: ${fitting.join(', ')}. If one clearly fits, give its name as "workflow", and tell the user which one you used. `}Otherwise give "description", the whole picture as it should look afterwards.`)
+      }
       return answer(await studio.edit(session, ids.map((source) => ({ source, change: args.change, description: typeof args.description === 'string' && args.description.trim() !== '' ? args.description : undefined, workflow: id, model: typeof args.model === 'string' ? args.model : undefined, options: args.options })), callOf(exec)), 'Started', exec)
     },
   }, {
@@ -202,7 +211,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
       const adjustable = [...optionNames(analysis, titles)].map(([key, [node, input]]) => `${key} = ${JSON.stringify(analysis.workflow[node]!.inputs[input])}`)
       return { text: [
         `${name}: ${USES[analysis.kind]}.`,
-        saved === undefined || saved.trim() === '' ? '' : `Its own prompt: ${JSON.stringify(saved.slice(0, 1500))}. Leave out "prompt" to use it as it is${/\$\w/.test(saved) ? ', or write one with the same $names, which the workflow fills in' : ''}.`,
+        saved === undefined || saved.trim() === '' ? '' : `Its own prompt: ${JSON.stringify(saved.slice(0, 1500))}. Set own_prompt to use it as it is${/\$\w/.test(saved) ? ', or write one with the same $names, which the workflow fills in' : ''}.`,
         analysis.size === undefined ? '' : `Usual size: ${analysis.size.join(' x ')}.`,
         adjustable.length === 0 ? 'No extra options.' : `Options and their usual values: ${adjustable.join('; ')}.`,
         analysis.models === undefined ? '' : `Models: ${analysis.models.allowed.map((one) => `${describeModel(one)}${one.name === analysis.models!.usual ? ' [usual]' : ''}`).join('; ')}.`,

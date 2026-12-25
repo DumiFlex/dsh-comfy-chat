@@ -257,6 +257,8 @@ export function readHistory(entry: Record<string, unknown>): Job {
     if (!isRecord(output) || !Array.isArray(output.images)) continue
     for (const file of output.images) if (isRecord(file) && typeof file.filename === 'string') files.push({ filename: file.filename, subfolder: String(file.subfolder ?? ''), type: String(file.type ?? 'output') })
   }
+  // Nodes along the way also report previews, which ComfyUI throws away when it restarts.
+  files.sort((a, b) => Number(b.type === 'output') - Number(a.type === 'output'))
   const status = isRecord(entry.status) ? entry.status : {}
   if (status.status_str === 'error') {
     const messages = Array.isArray(status.messages) ? status.messages : []

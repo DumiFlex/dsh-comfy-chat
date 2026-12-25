@@ -6,13 +6,13 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
-import { Comfy } from '../src/host/comfy.ts'
+import { Comfy, readHistory } from '../src/host/comfy.ts'
 import { readSettings } from '../src/host/config.ts'
 import { readPicture } from '../src/host/files.ts'
 import { Library, safeName } from '../src/host/library.ts'
 import { registerNotice } from '../src/host/notice.ts'
 import { handle, hostAllowed } from '../src/host/routes.ts'
-import { Studio } from '../src/host/studio.ts'
+import { Studio, without } from '../src/host/studio.ts'
 import { makeTools, readSource } from '../src/host/tools.ts'
 import { ROUTE, type SessionView } from '../src/wire.ts'
 import { fakeComfy, png, type FakeComfy } from './fake-comfy.ts'
@@ -175,7 +175,7 @@ test('tools: models are listed with their notes, compared with the same seed, an
   assert.deepEqual(images().map((image) => image.model), ['base.safetensors', 'photo.safetensors'])
   await tool('comfy_edit').execute({ action: 'vary', images: [2], count: 1 }, exec())
   assert.equal(model(-1), 'photo.safetensors')
-  await tool('comfy_edit').execute({ action: 'edit', images: [2], change: 'at night', model: 'base' }, exec())
+  await tool('comfy_edit').execute({ action: 'edit', images: [2], change: 'at night', description: 'a fox at night', model: 'base' }, exec())
   assert.equal(model(-1), 'base.safetensors')
   await assert.rejects(tool('comfy_generate').execute({ prompt: 'x', models: ['anime'] }, exec()), /Available: base, photo/)
 })
@@ -284,9 +284,11 @@ test('a wildcard or custom workflow: the chat hears which ones cannot run, and w
   await assert.rejects(tool('comfy_generate').execute({ prompt: 'x', workflow: 'bad' }, exec()), /does not have gone\.safetensors/)
   fake.saved['wild.json'] = { ...flow('photo.safetensors'), 2: { class_type: 'CLIPTextEncode', inputs: { text: 'a $animal', clip: ['1', 1] } } }
   assert.match((await tool('comfy_workflows').execute({ workflow: 'wild' }, exec()) as { text: string }).text, /Its own prompt: "a \$animal"\. .*same \$names/)
-  await tool('comfy_generate').execute({ workflow: 'wild', count: 1 }, exec())
+  await tool('comfy_generate').execute({ workflow: 'wild', count: 1, own_prompt: true }, exec())
   assert.equal(fake.jobs.at(-1)!.workflow['2']!.inputs.text, 'a $animal')
-  await assert.rejects(tool('comfy_generate').execute({}, exec()), /no saved prompt/)
+  await assert.rejects(tool('comfy_generate').execute({ own_prompt: true }, exec()), /no saved prompt/)
+  await assert.rejects(tool('comfy_generate').execute({}, exec()), /Give a prompt/)
+  await assert.rejects(tool('comfy_generate').execute({ prompt: "Use the workflow's own saved prompt.", workflow: 'wild' }, exec()), /not a picture/)
   assert.equal(studio.briefing('s'), undefined)
   config.generateWorkflow = 'comfyui:good.json'
   const news = studio.briefing('s')!
@@ -300,9 +302,18 @@ test('a wildcard or custom workflow: the chat hears which ones cannot run, and w
 test('edit: a deleted file is named, and the description of the whole picture takes the place of the old one', async () => {
   await studio.generate('s', 'c1', { prompt: 'a cabin with a yellow wall', count: 1 })
   await finish(1)
+  await assert.rejects(tool('comfy_edit').execute({ action: 'edit', images: [1], change: 'make the wall blue' }, exec()), /Otherwise give "description"/)
   const made = await tool('comfy_edit').execute({ action: 'edit', images: [1], change: 'make the wall blue', description: 'a cabin with a blue wall' }, exec()) as { text: string }
   assert.equal(fake.jobs.at(-1)!.workflow['2']!.inputs.text, 'a cabin with a blue wall')
   assert.match(made.text, /No edit workflow is chosen/)
   fake.gone = true
   await assert.rejects(tool('comfy_edit').execute({ action: 'upscale', images: [1] }, exec()), /file of image 1 was deleted/)
+})
+
+test('the saved image is kept, not a preview made on the way, and old unwanted words do not fight a change', () => {
+  const file = (filename: string, type: string) => ({ images: [{ filename, subfolder: '', type }] })
+  const job = readHistory({ status: { status_str: 'success' }, outputs: { 25: file('grid.png', 'temp'), 26: file('image.png', 'output') } })
+  assert.equal(job.files[0]!.filename, 'image.png')
+  assert.equal(without('blurry, full moon, text', 'a moon over the sea'), 'blurry, text')
+  assert.equal(without(undefined, 'a moon'), undefined)
 })
