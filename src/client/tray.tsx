@@ -4,7 +4,7 @@
 import { useState, type ReactNode } from 'react'
 import type { Action } from '../wire.ts'
 import { Icon } from './icons.tsx'
-import type { Translate } from './locales.ts'
+import { explain, type Translate } from './locales.ts'
 import { allImages, imageUrl, reveal, useChat } from './store.ts'
 
 export function Tray({ sessionId, t, open }: { sessionId: string; t: Translate; open(session: string, image: string): void }): ReactNode {
@@ -23,7 +23,7 @@ export function Tray({ sessionId, t, open }: { sessionId: string; t: Translate; 
     <div className="dcc dcc-tray" role="group" aria-label={t('pickedImages')}>
       {error !== undefined && (
         <div className="dcc-error" role="alert">
-          <span>{error}</span>
+          <span>{explain(error, t)}</span>
           <button type="button" className="dcc-btn" data-quiet aria-label={t('dismiss')} title={t('dismiss')} onClick={() => { chat.dismiss() }}><Icon name="close" /></button>
         </div>
       )}

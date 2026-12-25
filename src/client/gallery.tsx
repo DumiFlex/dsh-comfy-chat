@@ -3,7 +3,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { TURN_KEY, type GroupView, type ImageView } from '../wire.ts'
 import { Icon } from './icons.tsx'
-import type { Translate } from './locales.ts'
+import { explain, type Translate } from './locales.ts'
 import { imageUrl, useChat } from './store.ts'
 
 export interface GalleryProps {
@@ -53,7 +53,7 @@ function Tile({ image, picked, session, t, open, compare }: { compare: boolean; 
   const making = image.status === 'queued' || image.status === 'running'
   const done = image.status === 'done'
   const source = done || image.preview !== undefined ? imageUrl(image, true) : undefined
-  const problem = broken !== undefined && broken === source && done ? t('gone') : image.error
+  const problem = broken !== undefined && broken === source && done ? t('gone') : image.error && explain(image.error, t)
   const label = making ? t('cancel', { n }) : done ? t(picked ? 'unpick' : 'pick', { n }) : `${t('image', { n })}, ${t(image.status as 'failed' | 'cancelled')}`
   const press = (): void => { void (making ? chat.cancel(image.id) : chat.pick(image.id)) }
   return (

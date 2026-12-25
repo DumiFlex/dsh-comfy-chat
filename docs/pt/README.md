@@ -1,0 +1,77 @@
+<p align="center"><img src="https://raw.githubusercontent.com/DumiFlex/dsh-comfy-chat/main/icon.svg" width="72" alt=""></p>
+<h1 align="center">dsh-comfy-chat</h1>
+<p align="center">Crie, escolha, amplie e edite imagens com o seu próprio ComfyUI,<br>direto no chat do <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a>.</p>
+<p align="center"><a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/README.md">English</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/zh/README.md">中文</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/ja/README.md">日本語</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/es/README.md">Español</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/fr/README.md">Français</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/de/README.md">Deutsch</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/ru/README.md">Русский</a> · <b>Português</b></p>
+
+> Versão inicial, ainda não está no npm. Veja [o que foi testado](#o-que-foi-testado).
+
+## Instalação
+
+Você precisa de um [ComfyUI](https://github.com/comfyanonymous/ComfyUI) em execução com pelo menos um modelo de imagens.
+
+```bash
+npx @deepseek-ai/dsh plugin --profile web add dsh-comfy-chat
+```
+
+Enquanto não estiver no npm, clone este repositório, execute `npm install` e informe o caminho da pasta no lugar do nome. Reinicie o DSH, abra **Plug-ins > Comfy Chat** e verifique o endereço do ComfyUI. A página mostra na hora se ele está conectado.
+
+## Como usar
+
+Peça uma imagem no chat: *“quatro versões de uma raposa na neve, formato largo”*.
+
+- **As imagens aparecem embaixo da resposta** e tomam forma enquanto o ComfyUI trabalha. Nesse meio-tempo, o chat fica livre. Clique em uma que ainda está sendo criada para cancelar só essa.
+- **Clique nas imagens para selecioná-las.** Uma barra acima da caixa de mensagem oferece então **Ampliar**, **Variações** e **Editar**. Elas rodam direto no ComfyUI, sem esperar pelo modelo do chat nem gastar os tokens dele.
+- **Ou simplesmente diga:** *“aumente a 2 e a 3”*, *“esta, mas à noite”*. O modelo do chat conhece os números e o que você selecionou.
+- **Editar** abre a imagem ao lado do chat. Descreva a mudança para a imagem toda ou pinte sobre uma área: tudo fora da sua marca fica exatamente como estava. Você pode voltar a qualquer versão.
+- **Suas próprias imagens também funcionam.** Anexe uma e diga o que deve acontecer com ela.
+
+O modelo do chat só vê as imagens se você pedir, porque cada uma ocupa parte do contexto dele. Você pode mudar isso para sempre ou nunca.
+
+## Seus fluxos de trabalho
+
+Sem configurar nada, o plug-in usa o primeiro checkpoint que o ComfyUI tiver. Para resultados melhores, escolha seus próprios fluxos de trabalho para novas imagens, edição, ampliação e variações. Os fluxos salvos no ComfyUI aparecem sozinhos na lista, inclusive os que têm subgrafos, e você pode importar arquivos de fluxo de trabalho.
+
+O plug-in encontra sozinho o prompt, o prompt negativo, o tamanho, a seed e a imagem de origem. Um prompt que preenche wildcards também funciona: peça para executar o fluxo de trabalho com o próprio prompt dele. Em **Configurar um fluxo de trabalho** você pode corrigir isso, escolher quais outros valores o modelo do chat pode mudar (por padrão, passos e guidance) e deixar uma nota para ele, como “bom para retratos, escrever prompts curtos”.
+
+**Vários modelos para um fluxo de trabalho:** marque os que servem em **Configurar um fluxo de trabalho**, escolha o habitual e acrescente uma nota como “anime”. Depois peça *“o modelo de anime”* ou *“o mesmo com cada modelo”* para vê-los lado a lado. O modelo do chat só pode usar os modelos marcados, porque um modelo de outra família falha no mesmo fluxo de trabalho.
+
+**As outras imagens salvas em um fluxo de edição** são trocadas pela que você está editando, para que ninguém entre por engano no resultado. Se uma segunda imagem deve ficar, escolha qual será trocada em **Configurar um fluxo de trabalho**.
+
+Fluxos de trabalho que precisam de um arquivo de modelo que você não tem não são oferecidos ao modelo do chat, que é informado de qual arquivo falta.
+
+Um modelo de edição como o Qwen Image Edit ou o FLUX Kontext segue instruções muito melhor do que o modo automático, que repinta a imagem a partir de uma descrição com o modelo que a criou. Esse modo serve para um novo clima ou para acrescentar algo em uma área marcada, e vai mal em “o mesmo, mas com a parede azul”.
+
+## Configurações
+
+| Configuração | Valor habitual | |
+|---|---|---|
+| Endereço | `http://127.0.0.1:8188` | Visto do computador em que o DSH roda |
+| Nome da chave de API | vazio | Nome de uma credencial do DSH ou de uma variável de ambiente, para um ComfyUI com login |
+| Novas imagens, Editar, Ampliar, Variações | automático | Qual fluxo de trabalho cada um executa |
+| Imagens por pedido | 4 | Quando você não diz quantas |
+| Mostrar as imagens ao modelo do chat | quando você pedir | Ou sempre, ou nunca |
+| Prévias ao vivo | ativado | |
+
+## Bom saber
+
+- O navegador nunca fala com o ComfyUI. O DSH busca as imagens, então o ComfyUI não precisa de opções de inicialização especiais, e o endereço e a chave ficam do lado do DSH.
+- As imagens são salvas em `dsh-comfy-chat`, na pasta de saída do ComfyUI, seja qual for a pasta que o fluxo de trabalho usa no ComfyUI. Se você as apagar de lá, o chat não consegue mais mostrá-las.
+- O plug-in só lê imagens anexadas no DSH ou que estejam na pasta do chat.
+- Ele não mexe nos anexos nem nos rascunhos do DSH e foi feito para funcionar ao lado do [Clean Paste](https://github.com/DumiFlex/dsh-clean-paste), do Claude style e do better sidebar.
+- Ele fala os oito idiomas do DSH e segue a configuração de idioma dele. O que um nó do ComfyUI informa continua nas palavras desse nó.
+- Por enquanto só imagens: sem vídeo nem áudio.
+
+## O que foi testado
+
+No navegador, sempre com Clean Paste, Claude style e better sidebar ativados:
+
+- No Windows com DSH 0.3.0-rc.3, ComfyUI 0.49.0, modelos de imagens reais e o Claude como modelo do chat: criar, ampliar, variar e editar imagens, áreas marcadas, vários modelos lado a lado, cancelar e reiniciar o DSH.
+- No Linux com DSH 0.3.0-rc.4, ComfyUI 0.50.0 e substitutos para os dois modelos: o mesmo, e dois dos fluxos de exemplo do [Wildcard Pipeline](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline).
+
+No app do DSH para Windows, com os mesmos modelos reais: criar, ampliar, variar e editar imagens, uma área marcada, a página de configurações, uma colagem com o Clean Paste e recarregar.
+
+## Desenvolvimento
+
+`npm install`; depois, `npm run check` compila, verifica os tipos e roda os testes. O trabalho acontece em `dev`; os títulos dos pull requests seguem os [Conventional Commits](https://www.conventionalcommits.org), e fazer o merge de `dev` em `main` prepara uma versão. O projeto está descrito na [documentação](https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/superpowers/specs/2026-12-25-dsh-comfy-chat-design.md), em inglês.
+
+Inspirado no [dsh-comfyui](https://github.com/fandc520/dsh-comfyui). [Licença MIT](https://github.com/DumiFlex/dsh-comfy-chat/blob/main/LICENSE).
