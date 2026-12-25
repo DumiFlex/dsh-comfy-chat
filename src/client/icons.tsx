@@ -10,9 +10,12 @@ const PATHS = {
   close: 'M4 4l8 8M12 4l-8 8',
   back: 'M9.5 3.5 5 8l4.5 4.5',
   retry: 'M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3',
+  images: 'M2.5 5.5h8v8h-8zM5.5 5.5v-3h8v8h-3M2.5 11.5 5 9l5 4.5',
+  chat: 'M2.5 3.5h11v7.5H7.5L4.5 13.5V11h-2z',
+  trash: 'M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.5 9h6l.5-9',
   download: 'M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13.5h10',
 } as const
 
-export const Icon = ({ name }: { name: keyof typeof PATHS }): ReactNode => (
-  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={PATHS[name]} /></svg>
+export const Icon = ({ name, size = 16 }: { name: keyof typeof PATHS; size?: number }): ReactNode => (
+  <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={PATHS[name]} /></svg>
 )

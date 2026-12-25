@@ -2,7 +2,7 @@
 // often while images are being made and rarely otherwise.
 
 import { useCallback, useSyncExternalStore } from 'react'
-import { ROUTE, type Action, type ImageView, type SessionView } from '../wire.ts'
+import { ROUTE, type Action, type ImageView, type SessionView, type ShelfImage, type ShelfView, type Status } from '../wire.ts'
 
 export interface ChatState { view: SessionView | undefined; error: string | undefined; busy: boolean }
 
@@ -126,10 +126,10 @@ export function useChat(id: string): ChatState & { chat: Chat } {
   return { ...useSyncExternalStore(chat.subscribe, read, read), chat }
 }
 
-export const imageUrl = (image: ImageView, small: boolean): string =>
-  image.status === 'done' ? `${ROUTE}/image?id=${image.id}${small ? '&small' : ''}` : `${ROUTE}/image?id=${image.id}&preview=${image.preview ?? 0}`
+export const imageUrl = (image: { id: string; status?: Status; preview?: number }, small: boolean): string =>
+  (image.status ?? 'done') === 'done' ? `${ROUTE}/image?id=${image.id}${small ? '&small' : ''}` : `${ROUTE}/image?id=${image.id}&preview=${image.preview ?? 0}`
 
-export const downloadUrl = (image: ImageView): string => `${ROUTE}/image?id=${image.id}&download=image-${image.n}.png`
+export const downloadUrl = (image: { id: string; n: number }): string => `${ROUTE}/image?id=${image.id}&download=image-${image.n}.png`
 
 export const allImages = (view: SessionView | undefined): ImageView[] =>
   view === undefined ? [] : [...view.sources, ...view.groups.flatMap((group) => group.images)]
@@ -143,6 +143,58 @@ export function family(images: ImageView[], id: string): ImageView[] {
   const top = root(self)
   return images.filter((image) => root(image) === top).sort((a, b) => a.n - b.n)
 }
+
+/** The images of every chat, for the page that shows them all. */
+class Shelf {
+  #listeners = new Set<() => void>()
+  #timer: ReturnType<typeof setTimeout> | undefined
+  #reading = false
+  state: { images: ShelfImage[] | undefined; error: string | undefined } = { images: undefined, error: undefined }
+  #revision = 0
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener)
+    if (this.#listeners.size === 1) void this.#read()
+    return () => {
+      this.#listeners.delete(listener)
+      if (this.#listeners.size === 0) clearTimeout(this.#timer)
+    }
+  }
+
+  async #read(): Promise<void> {
+    clearTimeout(this.#timer)
+    if (this.#reading) return
+    this.#reading = true
+    if (!document.hidden) {
+      try {
+        const next = await call<ShelfView>(`shelf?revision=${this.#revision}`)
+        this.#revision = next.revision
+        if (next.images !== undefined) this.#set({ images: next.images })
+      } catch { /* DSH restarts or the network is away: keep what is shown and ask again */ }
+    }
+    this.#reading = false
+    if (this.#listeners.size > 0) this.#timer = setTimeout(() => void this.#read(), SLOW_MS)
+  }
+
+  #set(next: Partial<Shelf['state']>): void {
+    this.state = { ...this.state, ...next }
+    for (const listener of this.#listeners) listener()
+  }
+
+  /** Returns how many files had to stay, or undefined when nothing could be tried. */
+  async discard(images: string[]): Promise<number | undefined> {
+    try {
+      const { kept } = await call<{ kept: number }>('discard', { images })
+      this.#set({ error: undefined })
+      return kept
+    } catch (error) {
+      this.#set({ error: error instanceof Error ? error.message : String(error) })
+      return undefined
+    } finally { await this.#read() }
+  }
+}
+export const shelf = new Shelf()
+export const useShelf = (): Shelf['state'] => useSyncExternalStore(shelf.subscribe, () => shelf.state, () => shelf.state)
 
 /** Which image the panel shows, for each chat. */
 const shown = new Map<string, string>()

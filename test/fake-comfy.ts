@@ -1,4 +1,5 @@
 // A stand-in for ComfyUI: takes jobs, never draws, and answers as told.
+import { join } from 'node:path'
 import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { readFileSync } from 'node:fs'
@@ -16,6 +17,8 @@ export function png(width: number, height: number): Buffer {
 }
 
 export interface FakeComfy {
+  /** Its output folder, when it is on this computer. */
+  output?: string
   url: string
   jobs: { id: string; workflow: ApiWorkflow }[]
   saved: Record<string, unknown>
@@ -38,7 +41,7 @@ export async function fakeComfy(): Promise<FakeComfy> {
     const body = Buffer.concat(parts).toString('latin1')
     const send = (value: unknown, status = 200): void => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)) }
     const url = new URL(req.url!, 'http://x')
-    if (url.pathname.startsWith('/api') === (fake.old === true)) return send({}, 404)
+    if (!url.pathname.startsWith('/internal') && url.pathname.startsWith('/api') === (fake.old === true)) return send({}, 404)
     const path = url.pathname.replace(/^\/api/, '')
     fake.requests.push({ path, headers: req.headers, body })
     if (path === '/object_info') return send(objectInfo)
@@ -56,6 +59,7 @@ export async function fakeComfy(): Promise<FakeComfy> {
     }
     if (path.startsWith('/history/')) return send(fake.history)
     if (path === '/queue') return send({ queue_running: [], queue_pending: fake.jobs.filter(({ id }) => fake.history[id] === undefined).map(({ id }, index) => [index, id]) })
+    if (path === '/internal/folder_paths') return send({ checkpoints: ['/models/checkpoints', ...fake.output === undefined ? [] : [join(fake.output, 'checkpoints')]] })
     if (path === '/view' && fake.gone === true) return send({}, 404)
     if (path === '/view') { res.writeHead(200); res.end(png(512, 512)); return }
     if (path.startsWith('/upload/')) return send({ name: 'stored.png', subfolder: 'dsh-comfy-chat', type: 'input' })

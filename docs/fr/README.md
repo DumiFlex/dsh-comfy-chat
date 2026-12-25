@@ -24,6 +24,7 @@ Demandez une image dans le chat : *« quatre versions d’un renard dans la ne
 - **Ou dites-le simplement :** *« agrandis la 2 et la 3 »*, *« celle-ci, mais de nuit »*. Le modèle du chat connaît les numéros et votre sélection. Vous pouvez aussi demander plusieurs images différentes d’un coup : *« un renard, un chat et une chouette, une image chacun »*.
 - **Modifier** ouvre l’image à côté du chat. Décrivez le changement pour toute l’image, ou peignez sur une zone : tout ce qui est en dehors de votre marque reste exactement comme avant. Vous pouvez revenir à n’importe quelle version.
 - **Vos propres images conviennent aussi.** Joignez-en une et dites ce qu’il faut en faire.
+- **Images**, dans la barre latérale gauche, montre les images terminées de tous vos chats, jour par jour. Vous pouvez les rechercher, revenir à leur chat, les télécharger ou les supprimer. La suppression efface aussi les fichiers : ComfyUI doit donc fonctionner sur le même ordinateur que DSH.
 
 Le modèle du chat ne voit les images que si vous le lui demandez, car chacune occupe une partie de son contexte. Vous pouvez choisir toujours ou jamais à la place.
 
