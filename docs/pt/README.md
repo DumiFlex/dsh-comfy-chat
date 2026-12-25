@@ -21,7 +21,7 @@ Peça uma imagem no chat: *“quatro versões de uma raposa na neve, formato lar
 
 - **As imagens aparecem embaixo da resposta** e tomam forma enquanto o ComfyUI trabalha. Nesse meio-tempo, o chat fica livre. Clique em uma que ainda está sendo criada para cancelar só essa.
 - **Clique nas imagens para selecioná-las.** Uma barra acima da caixa de mensagem oferece então **Ampliar**, **Variações** e **Editar**. Elas rodam direto no ComfyUI, sem esperar pelo modelo do chat nem gastar os tokens dele.
-- **Ou simplesmente diga:** *“aumente a 2 e a 3”*, *“esta, mas à noite”*. O modelo do chat conhece os números e o que você selecionou.
+- **Ou simplesmente diga:** *“aumente a 2 e a 3”*, *“esta, mas à noite”*. O modelo do chat conhece os números e o que você selecionou. Também dá para pedir várias imagens diferentes de uma vez: *“uma raposa, um gato e uma coruja, uma imagem de cada”*.
 - **Editar** abre a imagem ao lado do chat. Descreva a mudança para a imagem toda ou pinte sobre uma área: tudo fora da sua marca fica exatamente como estava. Você pode voltar a qualquer versão.
 - **Suas próprias imagens também funcionam.** Anexe uma e diga o que deve acontecer com ela.
 
@@ -31,7 +31,7 @@ O modelo do chat só vê as imagens se você pedir, porque cada uma ocupa parte 
 
 Sem configurar nada, o plug-in usa o primeiro checkpoint que o ComfyUI tiver. Para resultados melhores, escolha seus próprios fluxos de trabalho para novas imagens, edição, ampliação e variações. Os fluxos salvos no ComfyUI aparecem sozinhos na lista, inclusive os que têm subgrafos, e você pode importar arquivos de fluxo de trabalho.
 
-O plug-in encontra sozinho o prompt, o prompt negativo, o tamanho, a seed e a imagem de origem. Um prompt que preenche wildcards também funciona: peça para executar o fluxo de trabalho com o próprio prompt dele. Em **Configurar um fluxo de trabalho** você pode corrigir isso, escolher quais outros valores o modelo do chat pode mudar (por padrão, passos e guidance) e deixar uma nota para ele, como “bom para retratos, escrever prompts curtos”.
+O plug-in encontra sozinho o prompt, o prompt negativo, o tamanho, a seed e a imagem de origem. Um prompt que preenche wildcards também funciona: peça para executar o fluxo de trabalho com o próprio prompt dele. Em **Configurar um fluxo de trabalho** você pode corrigir isso, escolher quais outros valores o modelo do chat pode mudar (por padrão, passos e guidance) e deixar uma nota para ele, como “bom para retratos, escrever prompts curtos”. Lá você também define se o modelo dele quer tags ou frases, e com quais palavras cada imagem começa ou o que ela evita. O modelo do chat lê tudo isso antes de escrever o primeiro prompt.
 
 **Vários modelos para um fluxo de trabalho:** marque os que servem em **Configurar um fluxo de trabalho**, escolha o habitual e acrescente uma nota como “anime”. Depois peça *“o modelo de anime”* ou *“o mesmo com cada modelo”* para vê-los lado a lado. O modelo do chat só pode usar os modelos marcados, porque um modelo de outra família falha no mesmo fluxo de trabalho.
 

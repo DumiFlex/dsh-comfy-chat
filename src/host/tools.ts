@@ -7,10 +7,10 @@ import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import type { Attachment, Attachments, Content, Execution, Tool } from './dsh.ts'
 import { sessionIdOf } from './dsh.ts'
 import { readPicture } from './files.ts'
-import { BUILT_IN, type Library } from './library.ts'
+import { BUILT_IN, type Library, type Loaded } from './library.ts'
 import { type Item, type Started, type Studio } from './studio.ts'
-import { modelName, optionNames, WorkflowError } from './workflow.ts'
-import { MAX_IMAGES, type ModelChoice, type Settings, type WorkflowKind } from '../wire.ts'
+import { chooseModel, looksTagged, modelName, optionNames, styleOf, WorkflowError } from './workflow.ts'
+import { MAX_IMAGES, type ModelChoice, type PromptStyle, type Settings, type WorkflowKind } from '../wire.ts'
 
 export interface ToolContext { studio: Studio; library: Library; settings(): Settings; attachments(): Attachments | undefined }
 
@@ -64,6 +64,18 @@ const USES: Record<WorkflowKind, string> = { generate: 'makes new images', edit:
 
 const describeModel = ({ name, note }: ModelChoice): string => `${modelName(name)}${note === undefined ? '' : ` (${note})`}`
 
+const STYLES: Record<PromptStyle, string> = {
+  tags: 'Its model was trained on picture tags: write the prompt as comma-separated tags in English, the most important first, not as sentences.',
+  sentences: 'Its model reads plain English: write the prompt as full sentences, not as a list of tags.',
+}
+
+/** What the model has to know to write for a workflow. */
+const guideFor = ({ setup }: Loaded, style: PromptStyle | undefined): string => [
+  style === undefined ? '' : STYLES[style],
+  setup.start === undefined ? '' : `The plugin puts ${JSON.stringify(setup.start)} in front of every prompt by itself, so leave that out.`,
+  setup.notes === undefined ? '' : `Notes from the user:\n${setup.notes}`,
+].filter(Boolean).join('\n')
+
 export function makeTools({ studio, library, settings, attachments }: ToolContext): Tool[] {
   const callOf = (exec: Execution): string => String(exec.rootCallId ?? exec.callId)
 
@@ -108,12 +120,13 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
 
   return [{
     name: 'comfy_generate',
-    description: 'Make new images from a description with the user\'s ComfyUI. Use it whenever the user asks for a picture. Several images of one description are made by "count", and several models by "models", not by several calls. For changes to an existing image use comfy_edit.',
+    description: 'Make new images from a description with the user\'s ComfyUI. Use it whenever the user asks for a picture. Several images of one description are made by "count", several different pictures by "prompts", and several models by "models", not by several calls. For changes to an existing image use comfy_edit.',
     host: 'independent',
     parameters: {
       type: 'object',
       properties: {
         prompt: { type: 'string', description: 'What the picture shows: subject, setting, style, light. Write it out in the language image models know best, English, unless the picture must contain other text. To run a workflow with its own saved prompt, leave this out and set "own_prompt".' },
+        prompts: { type: 'array', items: { type: 'string' }, maxItems: MAX_IMAGES, description: 'In place of "prompt", for several different pictures at once, such as a set of characters or scenes: the full description of each, on its own. Then "count" is for each, usually 1.' },
         own_prompt: { type: 'boolean', description: 'Use the prompt saved in the workflow, for example one that fills in wildcards.' },
         negative_prompt: { type: 'string', description: 'What to avoid. Only if the user mentions it.' },
         count: { type: 'integer', minimum: 1, maximum: MAX_IMAGES, description: 'How many versions. Set 1 for "one picture" or "run it once". Leave out only when the user gives no number; then their usual number is made.' },
@@ -126,14 +139,27 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
     },
     output,
     async execute(args, exec) {
-      const prompt = args.own_prompt !== true && typeof args.prompt === 'string' && args.prompt.trim() !== '' ? args.prompt : undefined
-      if (prompt === undefined && args.own_prompt !== true) throw new WorkflowError('Give a prompt, or set own_prompt to use the one saved in the workflow.')
+      const prompts = args.own_prompt === true || !Array.isArray(args.prompts) ? [] : args.prompts.map(String).filter((one: string) => one.trim() !== '')
+      const prompt = prompts.length === 0 && args.own_prompt !== true && typeof args.prompt === 'string' && args.prompt.trim() !== '' ? args.prompt : undefined
+      if (prompt === undefined && prompts.length === 0 && args.own_prompt !== true) throw new WorkflowError('Give a prompt, or set own_prompt to use the one saved in the workflow.')
       // ComfyUI would draw this sentence.
       if (prompt !== undefined && prompt.length < 100 && /\b(own|saved)\b.*\bprompt\b/i.test(prompt)) throw new WorkflowError('This prompt is an instruction, not a picture. To use the prompt saved in the workflow, leave out "prompt" and set own_prompt.')
-      studio.knowsWorkflow(sessionIdOf(exec.agent))
-      const started = await studio.generate(sessionIdOf(exec.agent), callOf(exec), {
-        prompt, negative: args.negative_prompt, count: args.count, width: args.width, height: args.height, seed: args.seed, options: args.options, models: Array.isArray(args.models) ? args.models.map(String) : undefined,
-        workflow: typeof args.workflow === 'string' && args.workflow !== '' ? (await library.find(args.workflow)).id : undefined,
+      const session = sessionIdOf(exec.agent)
+      const workflow = typeof args.workflow === 'string' && args.workflow !== '' ? (await library.find(args.workflow)).id : undefined
+      const models = Array.isArray(args.models) ? args.models.map(String) : undefined
+      if (args.own_prompt !== true) {
+        // Read before the first prompt is written, or it helps nobody. Without news this costs nothing.
+        const loaded = await library.load(workflow ?? (settings().generateWorkflow || BUILT_IN))
+        const style = loaded.setup.style ?? styleOf(chooseModel(loaded.analysis, models?.[0], loaded.name))
+        const guide = guideFor(loaded, style)
+        const fits = style === undefined || [prompt ?? '', ...prompts].filter(Boolean).every((one) => looksTagged(one) === (style === 'tags'))
+        if ((loaded.setup.notes !== undefined || !fits) && studio.guide(session, loaded.id, guide)) {
+          return { text: `Nothing has started yet. Read this about the workflow "${loaded.name}" first:\n${guide}\nCall comfy_generate again now with a prompt that follows this. You will not be asked again.` }
+        }
+      }
+      studio.knowsWorkflow(session)
+      const started = await studio.generate(session, callOf(exec), {
+        prompt, prompts, negative: args.negative_prompt, count: args.count, width: args.width, height: args.height, seed: args.seed, options: args.options, models, workflow,
       })
       return answer(started, 'Started', exec)
     },
@@ -216,6 +242,8 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
       }
       const loaded = await library.load(args.workflow)
       const { analysis, titles, setup, name } = loaded
+      const guide = guideFor(loaded, setup.style ?? styleOf(analysis.models?.usual))
+      studio.guide(sessionIdOf(exec.agent), loaded.id, guide)
       const saved = analysis.prompt === undefined ? undefined : analysis.workflow[analysis.prompt[0]]!.inputs[analysis.prompt[1]] as string | undefined
       const adjustable = [...optionNames(analysis, titles)].map(([key, [node, input]]) => `${key} = ${JSON.stringify(analysis.workflow[node]!.inputs[input])}`)
       return { text: [
@@ -224,7 +252,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
         analysis.size === undefined ? '' : `Usual size: ${analysis.size.join(' x ')}.`,
         adjustable.length === 0 ? 'No extra options.' : `Options and their usual values: ${adjustable.join('; ')}.`,
         analysis.models === undefined ? '' : `Models: ${analysis.models.allowed.map((one) => `${describeModel(one)}${one.name === analysis.models!.usual ? ' [usual]' : ''}`).join('; ')}.`,
-        setup.notes === undefined ? '' : `Notes from the user:\n${setup.notes}`,
+        guide,
       ].filter(Boolean).join('\n') }
     },
   }]

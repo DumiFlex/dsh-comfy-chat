@@ -37,7 +37,7 @@ interface Group { id: string; callId: string; kind: GroupKind; sources: number[]
 interface Session { id: string; next: number; items: Item[]; groups: Group[]; picks: string[]; used: number; news: string[] }
 
 export interface Started { numbers: number[]; group: string; note?: string }
-export interface GenerateRequest { /** Left out, the workflow's saved prompt is used: it may fill in wildcards. */ prompt?: string; negative?: string; count?: number; width?: number; height?: number; seed?: number; workflow?: string; models?: string[]; options?: Record<string, unknown> }
+export interface GenerateRequest { /** Left out, the workflow's saved prompt is used: it may fill in wildcards. */ prompt?: string; /** Several different pictures at once. */ prompts?: string[]; negative?: string; count?: number; width?: number; height?: number; seed?: number; workflow?: string; models?: string[]; options?: Record<string, unknown> }
 export interface EditRequest { source: string; change: string; /** The whole picture as it should be, for models that take no instructions. */ description?: string; mask?: Uint8Array; area?: Area; workflow?: string; model?: string; options?: Record<string, unknown> }
 
 const STRENGTH = { small: 0.35, big: 0.7 }
@@ -187,18 +187,21 @@ export class Studio {
     const { analysis, info, titles } = loaded
     if (analysis.prompt === undefined) throw new WorkflowError(`The workflow "${loaded.name}" has no place for a prompt.`)
     const own = analysis.workflow[analysis.prompt[0]]!.inputs[analysis.prompt[1]]
-    if (request.prompt === undefined && (typeof own !== 'string' || own.trim() === '')) throw new WorkflowError(`The workflow "${loaded.name}" has no saved prompt. Give one.`)
+    const prompts = request.prompts?.length ? request.prompts : [request.prompt]
+    if (prompts[0] === undefined && (typeof own !== 'string' || own.trim() === '')) throw new WorkflowError(`The workflow "${loaded.name}" has no saved prompt. Give one.`)
     if (analysis.kind === 'edit' && request.workflow === undefined) throw new WorkflowError(`The workflow "${loaded.name}" changes an existing picture. Choose one that makes new images in the plugin settings.`)
     const size = pickSize(request, analysis.size)
     // Several models are for comparing: one image each unless asked for more, with the same seeds.
     const models = [...new Set((request.models?.length ? request.models : [undefined]).map((wanted) => chooseModel(analysis, wanted, loaded.name)))]
-    const count = Math.max(1, Math.round(request.count ?? (models.length > 1 ? 1 : settings.imagesPerRequest)))
+    const count = Math.max(1, Math.round(request.count ?? (models.length * prompts.length > 1 ? 1 : settings.imagesPerRequest)))
     if (models.length > MAX_IMAGES) throw new WorkflowError(`At most ${MAX_IMAGES} models at a time.`)
+    const kinds = models.length * prompts.length
+    if (prompts.length > 1 && kinds * count > MAX_IMAGES) throw new WorkflowError(`At most ${MAX_IMAGES} images at a time.`)
     const first = request.seed ?? randomInt(2 ** 32)
-    const plans = models.flatMap((model) => Array.from({ length: Math.min(count, Math.floor(MAX_IMAGES / models.length)) }, (_, index) => {
-      const values: Values = { model, prompt: request.prompt, negative: request.negative, ...size, seed: (first + index) % 2 ** 32, options: request.options }
-      return { workflow: fill(analysis, values, info, titles), recipe: { workflow: loaded.id, values }, name: loaded.name, prompt: request.prompt ?? '', model, shape: shapeOf(size) ?? analysis.size }
-    }))
+    const plans = prompts.flatMap((prompt) => models.flatMap((model) => Array.from({ length: Math.min(count, Math.floor(MAX_IMAGES / kinds)) }, (_, index) => {
+      const values: Values = { model, prompt, negative: request.negative, ...size, seed: (first + index) % 2 ** 32, options: request.options }
+      return { workflow: fill(analysis, values, info, titles), recipe: { workflow: loaded.id, values }, name: loaded.name, prompt: prompt ?? '', model, shape: shapeOf(size) ?? analysis.size }
+    })))
     const notes = [
       request.negative !== undefined && analysis.negative === undefined ? 'This workflow has no negative prompt, so that part was left out.' : '',
       size !== undefined && analysis.sizes.length === 0 && analysis.sizeLinks === undefined ? 'This workflow decides the size itself, so the size was left out.' : '',
@@ -533,6 +536,16 @@ export class Studio {
   knowsWorkflow(sessionId: string): void {
     this.#session(sessionId)
     this.#usual.set(sessionId, this.#settings().generateWorkflow || BUILT_IN)
+  }
+
+  /** What the model was last told about writing for a workflow, by chat. */
+  #guided = new Map<string, string>()
+  /** Notes that the model knows this now. Returns whether it was news. */
+  guide(sessionId: string, workflow: string, text: string): boolean {
+    const key = `${sessionId} ${workflow}`
+    const news = (this.#guided.get(key) ?? '') !== text
+    this.#guided.set(key, text)
+    return news
   }
 
   /** The model often names an attached picture instead of giving its path. */

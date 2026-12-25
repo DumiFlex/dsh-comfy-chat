@@ -5,5 +5,8 @@
 - The first version: ask for images in the chat, pick the good ones, then upscale, vary or edit them with your own ComfyUI.
 - Choose which models fit each workflow, with a note for each. The chat uses the usual one unless you ask for another, and can show several models side by side.
 - Workflows with their own prompt, such as ones that fill in wildcards, can run with it: ask to use the workflow's own prompt.
+- The chat model reads your notes for a workflow before it writes the first prompt. It also writes the way the model wants to be asked, in tags or in sentences.
+- Under "Set up a workflow" you can set words that every image starts with or avoids. What you ask to avoid is now added to them instead of taking their place.
+- Ask for several different pictures at once, such as a fox, a cat and an owl. They appear side by side.
 - Open an image in DSH's own image viewer or in the sidebar, with a button for each. Labels, buttons and marks on images follow the colour theme.
 - Comfy Chat speaks all eight languages of DeepSeek Harness and follows its language setting: the images and their buttons, the edit panel, the settings page, its page under Plugins and the README.
