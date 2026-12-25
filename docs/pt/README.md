@@ -21,6 +21,7 @@ Peça uma imagem no chat: *“quatro versões de uma raposa na neve, formato lar
 
 - **As imagens aparecem embaixo da resposta** e tomam forma enquanto o ComfyUI trabalha. Nesse meio-tempo, o chat fica livre. Clique em uma que ainda está sendo criada para cancelar só essa.
 - **Clique nas imagens para selecioná-las.** Uma barra acima da caixa de mensagem oferece então **Ampliar**, **Variações** e **Editar**. Elas rodam direto no ComfyUI, sem esperar pelo modelo do chat nem gastar os tokens dele.
+- **O botão de configurações da caixa de mensagem** vale para as novas imagens deste chat: formato, quantidade e modelo. **Rascunhos primeiro** cria imagens pequenas e rápidas; selecione as boas e clique em **Finalizar**. Com **Mostrar o prompt antes**, nada é executado até você lê-lo, e você pode alterá-lo.
 - **O menu … de cada imagem** oferece mais: outras imagens parecidas, comparar com outra, copiar a imagem ou o prompt, baixar e ocultar. Na barra lateral você também pode mudar o prompt e executar de novo.
 - **Ou simplesmente diga:** *“aumente a 2 e a 3”*, *“esta, mas à noite”*. O modelo do chat conhece os números e o que você selecionou. Também dá para pedir várias imagens diferentes de uma vez: *“uma raposa, um gato e uma coruja, uma imagem de cada”*.
 - **Editar** abre a imagem ao lado do chat. Descreva a mudança para a imagem toda ou pinte sobre uma área: tudo fora da sua marca fica exatamente como estava. Você pode voltar a qualquer versão. Em uma área marcada, você escolhe entre mudar o que está ali ou adicionar algo novo.
@@ -58,6 +59,8 @@ Ele nunca baixa nada. Sem um conjunto completo, repinta a imagem a partir de uma
 | Nome da chave de API | vazio | Nome de uma credencial do DSH ou de uma variável de ambiente, para um ComfyUI com login |
 | Novas imagens, Editar, Ampliar, Variações | automático | Qual fluxo de trabalho cada um executa. Na edição, automático significa um modelo de edição, se você tiver um |
 | Imagens por pedido | 4 | Quando você não diz quantas |
+| Rascunhos primeiro | desligado | As novas imagens começam pequenas e rápidas, para finalizar depois |
+| Mostrar o prompt antes | desligado | Nada é executado até você aceitar |
 | Mostrar as imagens ao modelo do chat | quando você pedir | Ou sempre, ou nunca |
 | Prévias ao vivo | ativado | |
 

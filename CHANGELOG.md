@@ -12,6 +12,9 @@
 - Under "Set up a workflow" you can set words that every image starts with or avoids. What you ask to avoid is now added to them instead of taking their place.
 - Ask for several different pictures at once, such as a fox, a cat and an owl. They appear side by side.
 - Open an image in DSH's own image viewer or in the sidebar, with a button for each. Labels, buttons and marks on images follow the colour theme.
+- A button in the message box sets the shape, number and model of new images for each chat.
+- Drafts first: new images start small and quick, and **Finish** redraws the good ones at full size without changing the picture. Off unless you turn it on.
+- Read and change the prompt before anything runs, for one chat or always. Also off unless you turn it on.
 - Every image has a menu: more like this, compare, copy the image or its prompt, download, hide.
 - Put two images on top of each other and move the edge between them. Pick two and press the compare button.
 - Change the prompt of an image in the sidebar and run it again, with the same seed if you like.

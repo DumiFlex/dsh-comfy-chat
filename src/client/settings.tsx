@@ -100,6 +100,12 @@ export function SettingsPage({ form, t }: { form: Form; t: Translate }): ReactNo
             if (count >= 1 && count <= MAX_IMAGES) set('imagesPerRequest', count)
           }} />
         </Row>
+        <Row title={t('set.drafts')} hint={hint('draftsFirst', 'set.draftsHint')} id={`${ids}drafts`}>
+          <input id={`${ids}drafts`} type="checkbox" role="switch" className="dcc-switch" checked={settings.draftsFirst} disabled={locked} onChange={(event) => { set('draftsFirst', event.target.checked) }} />
+        </Row>
+        <Row title={t('set.check')} hint={hint('checkPrompt', 'set.checkHint')} id={`${ids}check`}>
+          <input id={`${ids}check`} type="checkbox" role="switch" className="dcc-switch" checked={settings.checkPrompt} disabled={locked} onChange={(event) => { set('checkPrompt', event.target.checked) }} />
+        </Row>
         <Row title={t('set.show')} hint={hint('showImagesToModel', 'set.showHint')} id={`${ids}show`}>
           <select id={`${ids}show`} value={settings.showImagesToModel} disabled={locked} onChange={(event) => { set('showImagesToModel', event.target.value as Settings['showImagesToModel']) }}>
             {(['ask', 'always', 'never'] as const).map((value) => <option key={value} value={value}>{t(`set.show.${value}`)}</option>)}

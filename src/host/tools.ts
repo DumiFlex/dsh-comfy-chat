@@ -97,6 +97,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
 
   const answer = async (started: Started, verb: string, exec: Execution): Promise<Result> => {
     const note = started.note === undefined ? '' : ` ${started.note}`
+    if (started.asking === true) return { text: `Nothing runs yet: the user reads the prompt first, in a card under your reply, and can change it there. The places ${list(started.numbers)} are reserved.${note} Do not repeat the prompt and do not ask again. Reply in one short sentence.` }
     const what = `${verb} ${list(started.numbers)}.${note}`
     if (settings().showImagesToModel !== 'always') {
       return { text: `${what} They appear under your reply as they finish, and the user can pick them there. You have not seen them: do not describe how they look, do not wait or check, and do not paste links. Reply in one short sentence.` }
@@ -130,6 +131,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
         own_prompt: { type: 'boolean', description: 'Use the prompt saved in the workflow, for example one that fills in wildcards.' },
         negative_prompt: { type: 'string', description: 'What to avoid. Only if the user mentions it.' },
         count: { type: 'integer', minimum: 1, maximum: MAX_IMAGES, description: 'How many versions. Set 1 for "one picture" or "run it once". Leave out only when the user gives no number; then their usual number is made.' },
+        drafts: { type: 'boolean', description: 'Small, quick drafts, to be finished later with comfy_edit "finish". Only when the user asks for drafts or quick ideas, or says they do not want them.' },
         width: { type: 'integer', description: 'In pixels. Leave out unless a size or shape is wanted; keep the total near one megapixel.' },
         height: { type: 'integer' },
         seed: { type: 'integer', minimum: 0, description: 'Only to repeat an earlier result.' },
@@ -159,18 +161,18 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
       }
       studio.knowsWorkflow(session)
       const started = await studio.generate(session, callOf(exec), {
-        prompt, prompts, negative: args.negative_prompt, count: args.count, width: args.width, height: args.height, seed: args.seed, options: args.options, models, workflow,
+        prompt, prompts, negative: args.negative_prompt, count: args.count, drafts: typeof args.drafts === 'boolean' ? args.drafts : undefined, width: args.width, height: args.height, seed: args.seed, options: args.options, models, workflow,
       })
       return answer(started, 'Started', exec)
     },
   }, {
     name: 'comfy_edit',
-    description: 'Work on existing images: change something in them ("edit"), make them larger ("upscale"), or make similar ones ("vary"). Works on images from this chat by number, on the images the user picked, and on pictures the user attached.',
+    description: 'Work on existing images: change something in them ("edit"), make them larger ("upscale"), make similar ones ("vary"), or finish drafts at full size ("finish"). Works on images from this chat by number, on the images the user picked, and on pictures the user attached.',
     host: 'independent',
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['edit', 'upscale', 'vary'] },
+        action: { type: 'string', enum: ['edit', 'upscale', 'vary', 'finish'] },
         images: numbers,
         files: { type: 'array', items: { type: 'string' }, description: 'Paths of pictures the user attached (the stored copy named next to the picture) or that are in the chat\'s folder, when they are not numbered images.' },
         change: { type: 'string', description: 'For "edit": what should be different, in English, and what must stay. Name the result, for example "Make the wall blue. Keep the bicycle and the light as they are."' },
@@ -193,8 +195,9 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
       const chosen = Array.isArray(args.images) && args.images.length > 0 || brought.length === 0 ? studio.resolve(session, args.images).map((item) => item.id) : []
       const ids = [...chosen, ...brought]
       if (args.action === 'upscale') return answer(await studio.upscale(session, ids, callOf(exec)), 'Upscaling to', exec)
+      if (args.action === 'finish') return answer(await studio.finish(session, ids, callOf(exec)), 'Finishing as', exec)
       if (args.action === 'vary') return answer(await studio.vary(session, ids, args.strength === 'big' ? 'big' : 'small', callOf(exec), args.count ?? 2), 'Started', exec)
-      if (args.action !== 'edit') throw new WorkflowError('action must be edit, upscale or vary.')
+      if (args.action !== 'edit') throw new WorkflowError('action must be edit, upscale, vary or finish.')
       if (typeof args.change !== 'string' || args.change.trim() === '') throw new WorkflowError('Say what should change.')
       const id = typeof args.workflow === 'string' && args.workflow !== '' ? (await library.find(args.workflow)).id : undefined
       const known = ids.some((one) => studio.promptOf(session, one) !== '')

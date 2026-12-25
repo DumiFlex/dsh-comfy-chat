@@ -21,6 +21,7 @@ Bitten Sie im Chat um ein Bild: *„vier Versionen von einem Fuchs im Schnee, Br
 
 - **Die Bilder erscheinen unter der Antwort** und entstehen dort, während ComfyUI arbeitet. Der Chat ist in der Zwischenzeit frei. Klicken Sie auf ein Bild, das noch entsteht, um nur dieses abzubrechen.
 - **Klicken Sie auf Bilder, um sie auszuwählen.** Eine Leiste über dem Nachrichtenfeld bietet dann **Hochskalieren**, **Varianten** und **Bearbeiten** an. Das läuft direkt in ComfyUI, ohne auf das Chat-Modell zu warten oder seine Token zu verbrauchen.
+- **Der Einstellungsknopf im Nachrichtenfeld** gilt für die neuen Bilder dieses Chats: Format, Anzahl und Modell. **Zuerst Entwürfe** erstellt sie klein und schnell; wählen Sie die guten aus und klicken Sie auf **Fertigstellen**. Mit **Prompt vorher zeigen** startet nichts, bevor Sie den Prompt gelesen haben, und Sie können ihn ändern.
 - **Das … an einem Bild** bietet mehr: ähnliche Bilder, den Vergleich mit einem anderen, Bild oder Prompt kopieren, herunterladen und ausblenden. In der Seitenleiste können Sie auch den Prompt ändern und ihn noch einmal ausführen.
 - **Oder sagen Sie es einfach:** *„mach 2 und 3 größer“*, *„dieses, aber bei Nacht“*. Das Chat-Modell kennt die Nummern und Ihre Auswahl. Auch mehrere verschiedene Bilder gehen auf einmal: *„ein Fuchs, eine Katze und eine Eule, je ein Bild“*.
 - **Bearbeiten** öffnet das Bild neben dem Chat. Beschreiben Sie die Änderung für das ganze Bild, oder malen Sie über einen Bereich: Alles außerhalb Ihrer Markierung bleibt genau, wie es war. Sie können zu jeder Version zurückkehren. Bei einem markierten Bereich wählen Sie, ob sich dort etwas ändern oder etwas Neues hinzukommen soll.
@@ -58,6 +59,8 @@ Es lädt nie etwas herunter. Ohne vollständigen Satz malt es das Bild nach eine
 | Name des API-Schlüssels | leer | Name eines DSH-Zugangs oder einer Umgebungsvariable, für ein ComfyUI mit Anmeldung |
 | Neue Bilder, Bearbeiten, Hochskalieren, Varianten | automatisch | Welchen Workflow jede davon ausführt. Beim Bearbeiten heißt automatisch: ein Bearbeitungsmodell, falls Sie eines haben |
 | Bilder pro Anfrage | 4 | Wenn Sie keine Anzahl nennen |
+| Zuerst Entwürfe | aus | Neue Bilder entstehen zuerst klein und schnell und werden später fertiggestellt |
+| Prompt vorher zeigen | aus | Es startet erst, wenn Sie zustimmen |
 | Dem Chat-Modell Bilder zeigen | wenn Sie darum bitten | Oder immer, oder nie |
 | Live-Vorschau | an | |
 

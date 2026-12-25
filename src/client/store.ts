@@ -2,7 +2,7 @@
 // often while images are being made and rarely otherwise.
 
 import { useCallback, useSyncExternalStore } from 'react'
-import { ROUTE, type Action, type ImageView, type SessionView, type ShelfImage, type ShelfView, type Status } from '../wire.ts'
+import { ROUTE, type Action, type ImageView, type SessionView, type ShelfImage, type ShelfView, type Status, type Wishes } from '../wire.ts'
 
 export interface ChatState { view: SessionView | undefined; error: string | undefined; busy: boolean }
 
@@ -101,6 +101,9 @@ class Chat {
   pick(toggle: string | null): Promise<boolean> { return this.#post('pick', { toggle }) }
   cancel(image: string): Promise<boolean> { return this.#post('cancel', { image }) }
   hide(image: string): Promise<boolean> { return this.#post('hide', { image }) }
+  wish(wishes: Wishes): Promise<boolean> { return this.#post('wish', { wishes }) }
+  /** Without prompts the images are not made. */
+  approve(group: string, prompts?: string[]): Promise<boolean> { return this.#post('approve', { group, prompts }) }
   /** Something went wrong in the browser itself. */
   fail(error: string): void { this.#set({ error }) }
   dismiss(): void { this.#set({ error: undefined }) }
@@ -135,6 +138,9 @@ export const imageUrl = (image: { id: string; status?: Status; preview?: number 
 /** The DSH side names the files after what the images show. */
 export const downloadUrl = (image: { id: string }): string => `${ROUTE}/image?id=${image.id}&download`
 export const downloadAllUrl = (ids: string[]): string => (ids.length === 1 ? downloadUrl({ id: ids[0]! }) : `${ROUTE}/images?ids=${ids.join()}`)
+
+/** Only the file name tells models apart; folders and endings take up room. */
+export const short = (model: string): string => model.replace(/^.*[\\/]/, '').replace(/\.\w+$/, '')
 
 /** The image people most likely want to compare this one with: what it was made from, or its neighbour. */
 export function counterpart(images: ImageView[], image: ImageView): ImageView | undefined {

@@ -557,3 +557,64 @@ test('several files travel as one zip that ordinary tools can open', () => {
   }
   assert.deepEqual(files, [['füchse-1.png', 'one'], ['b.png', 'second file']])
 })
+
+test('set at the message box: used for new images unless the request says otherwise, and told to the model once', async () => {
+  await library.configure('built-in', { models: [{ name: 'photo.safetensors' }] })
+  studio.wish('s', { shape: 'tall', count: 3, model: 'photo.safetensors' })
+  assert.deepEqual(studio.view('s').wishes, { shape: 'tall', count: 3, model: 'photo.safetensors' })
+  const news = studio.briefing('s')!
+  assert.match(news.text, /set at the message box for new images: 9:16, 3 images, the model photo\..*leave out/i)
+  news.seen()
+  assert.equal(studio.briefing('s'), undefined)
+  await studio.generate('s', 'c1', { prompt: 'a fox' })
+  const { width, height } = fake.jobs[0]!.workflow['4']!.inputs as { width: number; height: number }
+  assert.equal(fake.jobs.length, 3)
+  assert.equal(fake.jobs[0]!.workflow['1']!.inputs.ckpt_name, 'photo.safetensors')
+  assert.ok(Math.abs(width / height - 9 / 16) < 0.03 && Math.abs(width * height - 512 * 512) < 20_000, `${width} x ${height}`)
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1, width: 512, height: 512, models: ['base'] })
+  assert.deepEqual([fake.jobs.length, fake.jobs[3]!.workflow['4']!.inputs.width, fake.jobs[3]!.workflow['1']!.inputs.ckpt_name], [4, 512, 'base.safetensors'])
+  studio.wish('s', { shape: 'nonsense', count: 900 } as never)
+  assert.deepEqual(studio.view('s').wishes, {})
+  assert.match(studio.briefing('s')!.text, /nothing special is set/i)
+})
+
+test('drafts are small and quick, and a picked one is finished from its own picture', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 2, drafts: true, width: 1024, height: 1024 })
+  const inputs = (at: number, node: string) => fake.jobs.at(at)!.workflow[node]!.inputs
+  assert.deepEqual([inputs(0, '4').width, inputs(0, '5').steps], [640, 15])
+  await finish(1, 2)
+  assert.equal(images()[0]!.draft, true)
+  await studio.finish('s', [images()[0]!.id])
+  const job = fake.jobs.at(-1)!.workflow
+  assert.deepEqual([job['5']!.inputs.steps, job['5']!.inputs.denoise], [25, 0.45])
+  const source = Object.values(job).find((node) => node.class_type === 'LoadImage')!
+  assert.equal(source.inputs.image, 'job-1.png [output]')
+  assert.ok(Object.values(job).some((node) => node.class_type === 'ImageScaleToTotalPixels' && node.inputs.megapixels === 1))
+  await finish(3)
+  const last = images().at(-1)!
+  assert.deepEqual([last.kind, last.draft, last.from], ['finish', undefined, images()[0]!.id])
+  await assert.rejects(studio.finish('s', [last.id]), /not a draft/)
+  config.draftsFirst = true
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1, width: 1024, height: 1024 })
+  assert.equal(inputs(-1, '4').width, 640)
+  studio.wish('s', { drafts: false })
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1, width: 1024, height: 1024 })
+  assert.equal(inputs(-1, '4').width, 1024)
+})
+
+test('prompt check: nothing runs before the user agrees, and what they wrote is used', async () => {
+  studio.wish('s', { check: true })
+  const made = await tool('comfy_generate').execute({ prompts: ['a fox', 'a cat'], count: 2 }, exec()) as { text: string }
+  assert.match(made.text, /Nothing runs yet.*reads the prompt first/)
+  assert.equal(fake.jobs.length, 0)
+  const [group] = studio.view('s').groups
+  assert.deepEqual([group!.asking, group!.images.map(({ status }) => status)], [['a fox', 'a cat'], ['asking', 'asking', 'asking', 'asking']])
+  assert.throws(() => studio.resolve('s', [1]), /waiting for the user/)
+  await studio.approve('s', group!.id, ['a red fox', 'a cat'])
+  assert.deepEqual(fake.jobs.map(({ workflow }) => workflow['2']!.inputs.text), ['a red fox', 'a red fox', 'a cat', 'a cat'])
+  assert.deepEqual([studio.view('s').groups[0]!.asking, images()[0]!.prompt, images()[0]!.status], [undefined, 'a red fox', 'queued'])
+  await tool('comfy_generate').execute({ prompt: 'a dog', count: 1 }, exec())
+  await studio.approve('s', studio.view('s').groups[1]!.id, undefined)
+  assert.equal(studio.view('s').groups.length, 1, 'declined: the empty places go away')
+  assert.equal(fake.jobs.length, 4)
+})
