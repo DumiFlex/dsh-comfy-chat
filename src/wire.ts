@@ -52,7 +52,7 @@ export interface SessionView {
   /** Pictures the user brought along, which images were made from. */
   sources: ImageView[]
   picks: string[]
-  /** Whether editing goes through an instruction-following workflow or repaints from a description. */
+  /** Whether edits follow instructions or repaint from a description. */
   editing: 'instruction' | 'description'
 }
 
@@ -71,12 +71,12 @@ export interface Area { x: number; y: number; width: number; height: number }
 export type Action =
   | { action: 'upscale' }
   | { action: 'vary'; strength: 'small' | 'big' }
-  | { action: 'edit'; image: string; change: string; mask?: string; area?: Area }
+  | { action: 'edit'; image: string; change: string; mask?: string; area?: Area; /** Something new goes into the marked area, instead of changing what is there. */ add?: boolean }
   | { action: 'retry'; image: string }
 
 export type WorkflowKind = 'generate' | 'edit' | 'upscale' | 'other'
 
-export interface WorkflowSummary { id: string; name: string; source: 'built-in' | 'comfyui' | 'imported' }
+export interface WorkflowSummary { id: string; name: string; source: 'built-in' | 'comfyui' | 'imported'; /** Only for built-in edit models: whether it does the edits when the user chose nothing. */ automatic?: boolean }
 
 /** A place in a workflow where a value goes: "node id.input name". */
 export type Spot = string

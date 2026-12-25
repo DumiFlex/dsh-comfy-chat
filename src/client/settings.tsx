@@ -62,9 +62,10 @@ export function SettingsPage({ form, t }: { form: Form; t: Translate }): ReactNo
       : connection.ok ? <span className="dcc-good">{[t('set.connected', { workflows: connection.workflows ?? 0 }), connection.version === undefined ? '' : `ComfyUI ${connection.version}`, connection.device ?? ''].filter(Boolean).join(' · ')}</span>
         : <span className="dcc-bad" role="alert">{explain(connection.message ?? '', t)}</span>
 
+  const editor = workflows?.find((item) => item.automatic === true)
   const choose = (key: 'generateWorkflow' | 'upscaleWorkflow' | 'variationWorkflow' | 'editWorkflow', title: Key, about: Key): ReactNode => (
     <Row title={t(title)} hint={hint(key, about)} id={`${ids}${key}`}>
-      <WorkflowSelect id={`${ids}${key}`} value={settings[key]} automatic={t(key === 'generateWorkflow' ? 'set.builtIn' : 'set.automatic')} workflows={workflows} disabled={locked} onChange={(value) => { set(key, value) }} t={t} />
+      <WorkflowSelect id={`${ids}${key}`} value={settings[key]} automatic={key === 'editWorkflow' && editor !== undefined ? t('set.automaticEdit', { name: editor.name }) : t(key === 'generateWorkflow' ? 'set.builtIn' : 'set.automatic')} workflows={workflows?.filter((item) => item.source !== 'built-in' || (key === 'editWorkflow' && item.automatic !== undefined))} disabled={locked} onChange={(value) => { set(key, value) }} t={t} />
     </Row>
   )
 
@@ -114,7 +115,7 @@ export function SettingsPage({ form, t }: { form: Form; t: Translate }): ReactNo
 }
 
 function WorkflowSelect({ id, value, automatic, workflows, disabled, onChange, t }: { id: string; value: string; automatic: string; workflows: WorkflowSummary[] | undefined; disabled: boolean; onChange(value: string): void; t: Translate }): ReactNode {
-  const listed = (workflows ?? []).filter((item) => item.source !== 'built-in')
+  const listed = workflows ?? []
   const missing = value !== '' && !listed.some((item) => item.id === value)
   return (
     <select id={id} value={value} disabled={disabled} onChange={(event) => { onChange(event.target.value) }}>

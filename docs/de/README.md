@@ -22,7 +22,7 @@ Bitten Sie im Chat um ein Bild: *„vier Versionen von einem Fuchs im Schnee, Br
 - **Die Bilder erscheinen unter der Antwort** und entstehen dort, während ComfyUI arbeitet. Der Chat ist in der Zwischenzeit frei. Klicken Sie auf ein Bild, das noch entsteht, um nur dieses abzubrechen.
 - **Klicken Sie auf Bilder, um sie auszuwählen.** Eine Leiste über dem Nachrichtenfeld bietet dann **Hochskalieren**, **Varianten** und **Bearbeiten** an. Das läuft direkt in ComfyUI, ohne auf das Chat-Modell zu warten oder seine Token zu verbrauchen.
 - **Oder sagen Sie es einfach:** *„mach 2 und 3 größer“*, *„dieses, aber bei Nacht“*. Das Chat-Modell kennt die Nummern und Ihre Auswahl. Auch mehrere verschiedene Bilder gehen auf einmal: *„ein Fuchs, eine Katze und eine Eule, je ein Bild“*.
-- **Bearbeiten** öffnet das Bild neben dem Chat. Beschreiben Sie die Änderung für das ganze Bild, oder malen Sie über einen Bereich: Alles außerhalb Ihrer Markierung bleibt genau, wie es war. Sie können zu jeder Version zurückkehren.
+- **Bearbeiten** öffnet das Bild neben dem Chat. Beschreiben Sie die Änderung für das ganze Bild, oder malen Sie über einen Bereich: Alles außerhalb Ihrer Markierung bleibt genau, wie es war. Sie können zu jeder Version zurückkehren. Bei einem markierten Bereich wählen Sie, ob sich dort etwas ändern oder etwas Neues hinzukommen soll.
 - **Ihre eigenen Bilder gehen auch.** Hängen Sie eines an und sagen Sie, was damit geschehen soll.
 - **Bilder** in der linken Seitenleiste zeigt die fertigen Bilder aus allen Ihren Chats, Tag für Tag. Sie können sie durchsuchen, zu ihrem Chat zurückgehen, sie herunterladen oder löschen. Beim Löschen verschwinden auch die Dateien, deshalb muss ComfyUI dafür auf demselben Computer wie DSH laufen.
 
@@ -40,7 +40,14 @@ Das Plugin findet Prompt, negativen Prompt, Größe, Seed und Ausgangsbild selbs
 
 Workflows, denen eine Modelldatei fehlt, stehen dem Chat-Modell nicht zur Verfügung. Es erfährt, welche Datei fehlt.
 
-Ein Bearbeitungsmodell wie Qwen Image Edit oder FLUX Kontext befolgt Anweisungen viel besser als der automatische Weg, der das Bild nach einer Beschreibung mit dem Modell neu malt, das es erzeugt hat. Der eignet sich für eine neue Stimmung oder um in einem markierten Bereich etwas hinzuzufügen, aber schlecht für „dasselbe, aber die Wand ist blau“.
+**Bearbeiten gelingt am besten mit einem Bearbeitungsmodell**, das Anweisungen wie „mach die Wand blau“ befolgt. Wenn Sie keinen Workflow zum Bearbeiten wählen, sieht das Plugin nach, was Ihr ComfyUI hat:
+
+| Bearbeitungsmodell | Dateien, die es in ComfyUI braucht |
+|---|---|
+| FLUX 3 Klein (erste Wahl) | das destillierte Modell, der Text-Encoder Qwen3-VL 4B und der VAE von FLUX.2 |
+| Qwen Image Edit 2511 | das Modell, der Text-Encoder Qwen2.5-VL 7B und der VAE von Qwen Image; viel schneller mit der Lightning-LoRA für 4 Schritte |
+
+Es lädt nie etwas herunter. Ohne vollständigen Satz malt es das Bild nach einer Beschreibung mit dem Modell neu, das es erzeugt hat. Das eignet sich für eine neue Stimmung, aber schlecht für „dasselbe, aber die Wand ist blau“. Für markierte Bereiche gilt dieselbe Regel, und nur das Markierte ändert sich.
 
 ## Einstellungen
 
@@ -48,7 +55,7 @@ Ein Bearbeitungsmodell wie Qwen Image Edit oder FLUX Kontext befolgt Anweisungen
 |---|---|---|
 | Adresse | `http://127.0.0.1:8188` | Gesehen von dem Computer, auf dem DSH läuft |
 | Name des API-Schlüssels | leer | Name eines DSH-Zugangs oder einer Umgebungsvariable, für ein ComfyUI mit Anmeldung |
-| Neue Bilder, Bearbeiten, Hochskalieren, Varianten | automatisch | Welchen Workflow jede davon ausführt |
+| Neue Bilder, Bearbeiten, Hochskalieren, Varianten | automatisch | Welchen Workflow jede davon ausführt. Beim Bearbeiten heißt automatisch: ein Bearbeitungsmodell, falls Sie eines haben |
 | Bilder pro Anfrage | 4 | Wenn Sie keine Anzahl nennen |
 | Dem Chat-Modell Bilder zeigen | wenn Sie darum bitten | Oder immer, oder nie |
 | Live-Vorschau | an | |

@@ -113,6 +113,7 @@ test('what the DSH side reports is shown in the language of the person', () => {
 
 /** Sentences only the chat model gets to read. */
 const FOR_THE_MODEL = [
+  'Add this to the picture: {}.',
   'The workflow "{}" has no model that can be changed.', '"{}" is not one of the models for "{}". Available: {}. The user can allow more under "Set up a workflow" in the plugin settings.',
   '{} must be one of: {}.', '{} must be true or false.', '{} must be text.', 'This workflow has no option "{}". {}',
   'No image is picked. Name the image numbers, or ask the user to pick images.', 'There are no images in this chat yet.', 'There is no image {} in this chat. The newest is image {}.', 'Image {} is {}.',
@@ -120,7 +121,7 @@ const FOR_THE_MODEL = [
   'At most {} models at a time.', '{} is not a PNG, JPEG, WebP or GIF picture.',
   'It has no adjustable options.', 'Its options are: {}.',
   'This workflow cannot start from a picture, so these are new takes on the same prompt.',
-  'No edit workflow is chosen in the plugin settings, so the picture is painted anew from the description. Colors rarely change this way: say that you tried the change, not that it worked, and that an edit workflow follows instructions better.',
+  'No edit workflow is chosen in the plugin settings, and ComfyUI has no complete set of files for an edit model the plugin knows ({}), so the picture is painted anew from the description. Colors rarely change this way: say that you tried the change, not that it worked, and that an edit model follows instructions better.',
   // Answers to requests the plugin's own pages never make.
   'Send JSON.', 'This is not JSON.', 'Unknown address.', 'Use GET or POST.', 'Unknown action.', 'Only imported workflows can be removed here.',
   // Seen in place of an image, never as text.
@@ -132,7 +133,7 @@ test('every problem the DSH side can report has a translation', () => {
   const known = new Set([...Object.entries(en).filter(([key]) => key.startsWith('problem.')).map(([, text]) => bare(text)), ...FOR_THE_MODEL])
   const missing: string[] = []
   let seen = 0
-  for (const file of ['comfy', 'graph', 'library', 'routes', 'studio', 'workflow']) {
+  for (const file of ['comfy', 'graph', 'editors', 'library', 'routes', 'studio', 'workflow']) {
     const source = readFileSync(new URL(`../src/host/${file}.ts`, import.meta.url), 'utf8')
     for (const [, line] of source.matchAll(/(?:new (?:WorkflowError|ComfyError|GraphError|Refused)\(|\.error = |'failed', |return )(.*)/g)) {
       for (const [, plain, filled] of line!.matchAll(/'([A-Z][^']+ [^']+\.)'|`((?:[^`$]|\$\{[^`]*?\})+\.)`/g)) {

@@ -531,13 +531,40 @@ export function keepOutside(workflow: ApiWorkflow, output: string, original: [st
   node.inputs[name] = [add(workflow, 'ImageCompositeMasked', { destination: original, source: made, x: near?.x ?? 0, y: near?.y ?? 0, resize_source: near === undefined, mask }), 0]
 }
 
+/** Whether the workflow uses the mark itself. Then picture and mark have to arrive whole. */
+export const takesMark = ({ workflow, pictures }: Analysis): boolean =>
+  Object.values(workflow).some((node) => Object.values(node.inputs).some((value) => isLink(value) && value[1] === 1 && pictures.some(([id]) => id === value[0])))
+
 /** An edit workflow gets the marked area through its load node; the rest of the picture is put back afterwards. */
-export function editWithMark(analysis: Analysis, filled: ApiWorkflow, image: string): ApiWorkflow {
+export function editWithMark(analysis: Analysis, filled: ApiWorkflow, image: string, near?: CloseUp): ApiWorkflow {
   const workflow = structuredClone(filled)
   const source = add(workflow, 'LoadImage', { image })
-  keepOutside(workflow, analysis.output, [source, 0], [source, 1])
+  let mask: [string, number] = [source, 1]
+  if (near !== undefined) {
+    // The model sees only the part around the mark, so it cannot change the wrong thing, and small things get enough pixels.
+    const { x, y, width, height, scaledWidth, scaledHeight } = near
+    const part: [string, number] = [add(workflow, 'ImageScale', { image: [add(workflow, 'ImageCrop', { image: [source, 0], x, y, width, height }), 0], upscale_method: 'lanczos', width: scaledWidth, height: scaledHeight, crop: 'disabled' }), 0]
+    const loaders = new Set(analysis.pictures.map(([id]) => id))
+    for (const id of Object.keys(filled)) {
+      for (const [name, value] of Object.entries(workflow[id]!.inputs)) if (isLink(value) && value[1] === 0 && loaders.has(value[0])) workflow[id]!.inputs[name] = part
+    }
+    mask = [add(workflow, 'CropMask', { mask, x, y, width, height }), 0]
+  }
+  keepOutside(workflow, analysis.output, [source, 0], mask, near)
   return workflow
 }
+
+/** Edit models work at sizes of their own. This gives the result exactly the proportions of the picture it came from. */
+export function resized(analysis: Analysis, filled: ApiWorkflow, width: number, height: number): ApiWorkflow {
+  const workflow = structuredClone(filled)
+  const inputs = workflow[analysis.output]!.inputs
+  inputs.images = [add(workflow, 'ImageScale', { image: inputs.images, upscale_method: 'lanczos', width, height, crop: 'disabled' }), 0]
+  return workflow
+}
+
+/** Where the mark is in the part of the picture around it, in parts of its sides. */
+export const within = (mark: Area, near: Area, width: number, height: number): Area =>
+  ({ x: (mark.x * width - near.x) / near.width, y: (mark.y * height - near.y) / near.height, width: (mark.width * width) / near.width, height: (mark.height * height) / near.height })
 
 const FIRST_CHECKPOINT = 'CheckpointLoaderSimple'
 const listed = (info: ObjectInfo, node: string, input: string): string[] => {

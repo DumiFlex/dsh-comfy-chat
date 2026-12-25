@@ -22,7 +22,7 @@ Ask for a picture in the chat: *"four versions of a fox in the snow, wide format
 - **The images appear under the reply** and take shape while ComfyUI works. The chat is free in the meantime. Click one that is still being made to cancel only that one.
 - **Click images to pick them.** A bar on top of the message box then offers **Upscale**, **Variations** and **Edit**. These run directly in ComfyUI, without waiting for the chat model or using its tokens.
 - **Or just say it:** *"make 2 and 3 bigger"*, *"this one, but at night"*. The chat model knows the numbers and what you picked. Several different pictures work in one go too: *"a fox, a cat and an owl, one picture each"*.
-- **Edit** opens the image beside the chat. Describe the change for the whole picture, or paint over an area: everything outside your mark stays exactly as it was. All versions stay available to go back to.
+- **Edit** opens the image beside the chat. Describe the change for the whole picture, or paint over an area: everything outside your mark stays exactly as it was. All versions stay available to go back to. For a marked area you choose whether to change what is there or to add something new.
 - **Your own pictures work too.** Attach one and say what should happen to it.
 - **Images** in the left sidebar shows the finished images of all your chats, day by day. Search them, go back to their chat, download them, or delete them. Deleting removes the files too, so it needs ComfyUI on the same computer as DSH.
 
@@ -40,7 +40,14 @@ The plugin finds the prompt, negative prompt, size, seed and source picture by i
 
 Workflows that need a model file you don't have are left out of what the chat model can use, and it is told which file is missing.
 
-An edit model such as Qwen Image Edit or FLUX Kontext follows instructions much better than the automatic way, which repaints the picture from a description with the model that made it. That way is fine for a new mood or for adding something in a marked area, and poor at "the same, but the wall is blue".
+**Editing works best with an edit model**, which follows instructions such as "make the wall blue". If you choose no workflow for edits, the plugin looks at what your ComfyUI has:
+
+| Edit model | Files it needs in ComfyUI |
+|---|---|
+| FLUX 3 Klein (first choice) | the distilled model, the Qwen3-VL 4B text encoder and the FLUX.2 VAE |
+| Qwen Image Edit 2511 | the model, the Qwen2.5-VL 7B text encoder and the Qwen Image VAE; much faster with the 4-step Lightning LoRA |
+
+It never downloads anything. Without a complete set it repaints the picture from a description with the model that made it. That is fine for a new mood, and poor at "the same, but the wall is blue". Marked areas follow the same rule, and only what you marked changes.
 
 ## Settings
 
@@ -48,7 +55,7 @@ An edit model such as Qwen Image Edit or FLUX Kontext follows instructions much 
 |---|---|---|
 | Address | `http://127.0.0.1:8188` | As seen from the computer DSH runs on |
 | API key name | empty | Name of a DSH credential or environment variable, for a ComfyUI behind a login |
-| New images, Edit, Upscale, Variations | automatic | Which workflow each one runs |
+| New images, Edit, Upscale, Variations | automatic | Which workflow each one runs. For edits, automatic means an edit model if you have one |
 | Images per request | 4 | When you do not say how many |
 | Show images to the chat model | when you ask for it | Or always, or never |
 | Live previews | on | |

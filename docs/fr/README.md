@@ -22,7 +22,7 @@ Demandez une image dans le chat : *« quatre versions d’un renard dans la ne
 - **Les images apparaissent sous la réponse** et prennent forme pendant que ComfyUI travaille. Le chat reste libre pendant ce temps. Cliquez sur une image en cours de création pour annuler seulement celle-là.
 - **Cliquez sur des images pour les sélectionner.** Une barre au-dessus de la zone de message propose alors **Agrandir**, **Variantes** et **Modifier**. Ces actions s’exécutent directement dans ComfyUI, sans attendre le modèle du chat ni consommer ses tokens.
 - **Ou dites-le simplement :** *« agrandis la 2 et la 3 »*, *« celle-ci, mais de nuit »*. Le modèle du chat connaît les numéros et votre sélection. Vous pouvez aussi demander plusieurs images différentes d’un coup : *« un renard, un chat et une chouette, une image chacun »*.
-- **Modifier** ouvre l’image à côté du chat. Décrivez le changement pour toute l’image, ou peignez sur une zone : tout ce qui est en dehors de votre marque reste exactement comme avant. Vous pouvez revenir à n’importe quelle version.
+- **Modifier** ouvre l’image à côté du chat. Décrivez le changement pour toute l’image, ou peignez sur une zone : tout ce qui est en dehors de votre marque reste exactement comme avant. Vous pouvez revenir à n’importe quelle version. Pour une zone marquée, vous choisissez de changer ce qui s’y trouve ou d’y ajouter quelque chose.
 - **Vos propres images conviennent aussi.** Joignez-en une et dites ce qu’il faut en faire.
 - **Images**, dans la barre latérale gauche, montre les images terminées de tous vos chats, jour par jour. Vous pouvez les rechercher, revenir à leur chat, les télécharger ou les supprimer. La suppression efface aussi les fichiers : ComfyUI doit donc fonctionner sur le même ordinateur que DSH.
 
@@ -40,7 +40,14 @@ Le plugin trouve tout seul le prompt, le prompt négatif, la taille, le seed et 
 
 Les workflows auxquels il manque un fichier de modèle ne sont pas proposés au modèle du chat, qui est informé du fichier manquant.
 
-Un modèle d’édition comme Qwen Image Edit ou FLUX Kontext suit bien mieux les instructions que la voie automatique, qui repeint l’image à partir d’une description avec le modèle qui l’a créée. Celle-ci convient pour une nouvelle ambiance ou pour ajouter quelque chose dans une zone marquée, mais mal pour « la même chose, avec le mur en bleu ».
+**La modification réussit le mieux avec un modèle d’édition**, qui suit des instructions comme « peins le mur en bleu ». Si vous ne choisissez aucun workflow de modification, le plugin regarde ce que contient votre ComfyUI :
+
+| Modèle d’édition | Fichiers nécessaires dans ComfyUI |
+|---|---|
+| FLUX 3 Klein (premier choix) | le modèle distillé, l’encodeur de texte Qwen3-VL 4B et le VAE de FLUX.2 |
+| Qwen Image Edit 2511 | le modèle, l’encodeur de texte Qwen2.5-VL 7B et le VAE de Qwen Image; bien plus rapide avec la LoRA Lightning en 4 étapes |
+
+Il ne télécharge jamais rien. Sans jeu complet, il repeint l’image à partir d’une description avec le modèle qui l’a créée. Cela convient pour une nouvelle ambiance, mais mal pour « la même chose, avec le mur en bleu ». Les zones marquées suivent la même règle, et seul ce que vous avez marqué change.
 
 ## Paramètres
 
@@ -48,7 +55,7 @@ Un modèle d’édition comme Qwen Image Edit ou FLUX Kontext suit bien mieux le
 |---|---|---|
 | Adresse | `http://127.0.0.1:8188` | Vue depuis l’ordinateur sur lequel DSH fonctionne |
 | Nom de la clé API | vide | Nom d’un identifiant DSH ou d’une variable d’environnement, pour un ComfyUI protégé par une connexion |
-| Nouvelles images, Modifier, Agrandir, Variantes | automatique | Le workflow que chacun exécute |
+| Nouvelles images, Modifier, Agrandir, Variantes | automatique | Le workflow que chacun exécute. Pour la modification, automatique signifie un modèle d’édition si vous en avez un |
 | Images par demande | 4 | Quand vous ne précisez pas combien |
 | Montrer les images au modèle du chat | quand vous le demandez | Ou toujours, ou jamais |
 | Aperçus en direct | activé | |

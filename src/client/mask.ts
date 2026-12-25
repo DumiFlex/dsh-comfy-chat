@@ -5,11 +5,11 @@ import type { Area } from '../wire.ts'
 /** Points are in parts of the picture's width and height, so they fit any size it is shown at. */
 export interface Stroke { size: number; points: [number, number][] }
 
-function draw(context: CanvasRenderingContext2D, strokes: Stroke[], width: number, height: number, shrink = 0): void {
+function draw(context: CanvasRenderingContext2D, strokes: Stroke[], width: number, height: number): void {
   context.lineCap = 'round'
   context.lineJoin = 'round'
   for (const { size, points } of strokes) {
-    context.lineWidth = Math.max(1, size * width - shrink)
+    context.lineWidth = Math.max(1, size * width)
     context.beginPath()
     for (const [index, [x, y]] of points.entries()) {
       if (index === 0) context.moveTo(x * width, y * height)
@@ -45,19 +45,33 @@ export function areaOf(strokes: Stroke[], width: number, height: number): Area {
  * soft, but only inwards: nothing outside the mark may change.
  */
 export function maskOf(strokes: Stroke[], width: number, height: number): string {
-  const layer = (): [HTMLCanvasElement, CanvasRenderingContext2D] => {
+  const layer = (across = width, down = height): [HTMLCanvasElement, CanvasRenderingContext2D] => {
     const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
+    canvas.width = across
+    canvas.height = down
     return [canvas, canvas.getContext('2d')!]
   }
-  const [marks, inner] = layer()
-  const soft = Math.min(...strokes.map((stroke) => stroke.size)) * width * 0.06
-  inner.filter = `blur(${soft}px)`
-  draw(inner, strokes, width, height, soft * 3)
-  inner.filter = 'none'
   const [exact, outline] = layer()
   draw(outline, strokes, width, height)
+
+  // A mark that reaches the edge of the picture goes on behind it, so it does not turn soft there.
+  const soft = Math.min(...strokes.map((stroke) => stroke.size)) * width * 0.09
+  const pad = Math.ceil(soft * 3) + 1
+  const [wide, spread] = layer(width + 2 * pad, height + 2 * pad)
+  spread.drawImage(exact, pad, pad)
+  spread.drawImage(exact, 0, 0, 1, height, 0, pad, pad, height)
+  spread.drawImage(exact, width - 1, 0, 1, height, width + pad, pad, pad, height)
+  spread.drawImage(wide, 0, pad, wide.width, 1, 0, 0, wide.width, pad)
+  spread.drawImage(wide, 0, height + pad - 1, wide.width, 1, 0, height + pad, wide.width, pad)
+
+  // Blurring leaves half on the outline itself. That half becomes nothing, so only the inside is left.
+  const [marks, inner] = layer()
+  inner.filter = `blur(${soft}px)`
+  inner.drawImage(wide, -pad, -pad)
+  inner.filter = 'none'
+  const pixels = inner.getImageData(0, 0, width, height)
+  for (let at = 3; at < pixels.data.length; at += 4) pixels.data[at] = 2 * pixels.data[at]! - 255
+  inner.putImageData(pixels, 0, 0)
   inner.globalCompositeOperation = 'destination-in'
   inner.drawImage(exact, 0, 0)
 

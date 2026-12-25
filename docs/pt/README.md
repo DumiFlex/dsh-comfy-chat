@@ -22,7 +22,7 @@ Peça uma imagem no chat: *“quatro versões de uma raposa na neve, formato lar
 - **As imagens aparecem embaixo da resposta** e tomam forma enquanto o ComfyUI trabalha. Nesse meio-tempo, o chat fica livre. Clique em uma que ainda está sendo criada para cancelar só essa.
 - **Clique nas imagens para selecioná-las.** Uma barra acima da caixa de mensagem oferece então **Ampliar**, **Variações** e **Editar**. Elas rodam direto no ComfyUI, sem esperar pelo modelo do chat nem gastar os tokens dele.
 - **Ou simplesmente diga:** *“aumente a 2 e a 3”*, *“esta, mas à noite”*. O modelo do chat conhece os números e o que você selecionou. Também dá para pedir várias imagens diferentes de uma vez: *“uma raposa, um gato e uma coruja, uma imagem de cada”*.
-- **Editar** abre a imagem ao lado do chat. Descreva a mudança para a imagem toda ou pinte sobre uma área: tudo fora da sua marca fica exatamente como estava. Você pode voltar a qualquer versão.
+- **Editar** abre a imagem ao lado do chat. Descreva a mudança para a imagem toda ou pinte sobre uma área: tudo fora da sua marca fica exatamente como estava. Você pode voltar a qualquer versão. Em uma área marcada, você escolhe entre mudar o que está ali ou adicionar algo novo.
 - **Suas próprias imagens também funcionam.** Anexe uma e diga o que deve acontecer com ela.
 - **Imagens**, na barra lateral esquerda, mostra as imagens prontas de todos os seus chats, dia a dia. Você pode pesquisá-las, voltar ao chat delas, baixá-las ou excluí-las. A exclusão também apaga os arquivos, por isso o ComfyUI precisa rodar no mesmo computador que o DSH.
 
@@ -40,7 +40,14 @@ O plug-in encontra sozinho o prompt, o prompt negativo, o tamanho, a seed e a im
 
 Fluxos de trabalho que precisam de um arquivo de modelo que você não tem não são oferecidos ao modelo do chat, que é informado de qual arquivo falta.
 
-Um modelo de edição como o Qwen Image Edit ou o FLUX Kontext segue instruções muito melhor do que o modo automático, que repinta a imagem a partir de uma descrição com o modelo que a criou. Esse modo serve para um novo clima ou para acrescentar algo em uma área marcada, e vai mal em “o mesmo, mas com a parede azul”.
+**A edição funciona melhor com um modelo de edição**, que segue instruções como “pinte a parede de azul”. Se você não escolher um fluxo de trabalho para editar, o plug-in verifica o que o seu ComfyUI tem:
+
+| Modelo de edição | Arquivos necessários no ComfyUI |
+|---|---|
+| FLUX 3 Klein (primeira opção) | o modelo destilado, o codificador de texto Qwen3-VL 4B e o VAE do FLUX.2 |
+| Qwen Image Edit 2511 | o modelo, o codificador de texto Qwen2.5-VL 7B e o VAE do Qwen Image; muito mais rápido com a LoRA Lightning de 4 passos |
+
+Ele nunca baixa nada. Sem um conjunto completo, repinta a imagem a partir de uma descrição com o modelo que a criou. Isso serve para um novo clima, e vai mal em “o mesmo, mas com a parede azul”. As áreas marcadas seguem a mesma regra, e só muda o que você marcou.
 
 ## Configurações
 
@@ -48,7 +55,7 @@ Um modelo de edição como o Qwen Image Edit ou o FLUX Kontext segue instruçõe
 |---|---|---|
 | Endereço | `http://127.0.0.1:8188` | Visto do computador em que o DSH roda |
 | Nome da chave de API | vazio | Nome de uma credencial do DSH ou de uma variável de ambiente, para um ComfyUI com login |
-| Novas imagens, Editar, Ampliar, Variações | automático | Qual fluxo de trabalho cada um executa |
+| Novas imagens, Editar, Ampliar, Variações | automático | Qual fluxo de trabalho cada um executa. Na edição, automático significa um modelo de edição, se você tiver um |
 | Imagens por pedido | 4 | Quando você não diz quantas |
 | Mostrar as imagens ao modelo do chat | quando você pedir | Ou sempre, ou nunca |
 | Prévias ao vivo | ativado | |

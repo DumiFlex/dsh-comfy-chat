@@ -54,9 +54,10 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
   const [marking, setMarking] = useState(false)
   const [brush, setBrush] = useState(0.12)
   const [change, setChange] = useState('')
+  const [adding, setAdding] = useState(false)
   const [fromOriginal, setFromOriginal] = useState(false)
   // Marks belong to one picture.
-  useEffect(() => { setStrokes([]); setMarking(false); setFromOriginal(false) }, [id])
+  useEffect(() => { setStrokes([]); setMarking(false); setAdding(false); setFromOriginal(false) }, [id])
 
   if (view === undefined) return <p className="dcc dcc-panel">{t('loading')}</p>
   if (image === undefined) return <p className="dcc dcc-panel">{t('noImage')}</p>
@@ -66,11 +67,11 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
   const sameShape = original.width !== undefined && image.width !== undefined && Math.abs(original.width / original.height! - image.width / image.height!) < 0.01
   const base = fromOriginal ? original : image
   const ready = base.status === 'done' && change.trim() !== '' && !busy
-  const ask = view.editing === 'instruction' ? 'instruction' : strokes.length > 0 ? 'description' : 'whole'
+  const ask = view.editing === 'instruction' ? (strokes.length === 0 ? 'instruction' : adding ? 'added' : 'marked') : strokes.length > 0 ? 'description' : 'whole'
 
   const apply = async (): Promise<void> => {
     if (!ready) return
-    const marked = strokes.length > 0 && base.width !== undefined && base.height !== undefined ? { mask: maskOf(strokes, base.width, base.height), area: areaOf(strokes, base.width, base.height) } : {}
+    const marked = strokes.length > 0 && base.width !== undefined && base.height !== undefined ? { mask: maskOf(strokes, base.width, base.height), area: areaOf(strokes, base.width, base.height), add: ask === 'added' } : {}
     const group = await chat.act({ action: 'edit', image: base.id, change: change.trim(), ...marked })
     if (group === undefined) return
     setChange('')
@@ -103,6 +104,12 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
               <label className="dcc-brush">{t('brush')}<input type="range" min="0.02" max="0.4" step="0.01" value={brush} onChange={(event) => { setBrush(Number(event.target.value)) }} /></label>
               <p className="dcc-hint">{t('markHint')}</p>
             </>
+          )}
+          {(ask === 'marked' || ask === 'added') && (
+            <div className="dcc-choice" role="group" aria-label={t('ask.marked')}>
+              <button type="button" className="dcc-btn" aria-pressed={!adding} onClick={() => { setAdding(false) }}>{t('markChange')}</button>
+              <button type="button" className="dcc-btn" aria-pressed={adding} onClick={() => { setAdding(true) }}>{t('markAdd')}</button>
+            </div>
           )}
           <label className="dcc-field">
             <span>{t(`ask.${ask}`)}</span>
