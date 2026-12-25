@@ -15,7 +15,8 @@ import { handle, hostAllowed } from '../src/host/routes.ts'
 import { Studio, without } from '../src/host/studio.ts'
 import { makeTools, readSource } from '../src/host/tools.ts'
 import { ROUTE, type SessionView } from '../src/wire.ts'
-import { fakeComfy, png, type FakeComfy } from './fake-comfy.ts'
+import { starter } from '../src/host/workflow.ts'
+import { fakeComfy, objectInfo, png, type FakeComfy } from './fake-comfy.ts'
 
 let fake: FakeComfy
 let dir: string
@@ -300,12 +301,14 @@ test('a wildcard or custom workflow: the chat hears which ones cannot run, and w
 })
 
 test('edit: a deleted file is named, and the description of the whole picture takes the place of the old one', async () => {
+  const base = starter(objectInfo)
+  fake.saved['change.json'] = { ...base, 8: { class_type: 'LoadImage', inputs: { image: 'a.png' } }, 9: { class_type: 'VAEEncode', inputs: { pixels: ['8', 0], vae: ['1', 2] } }, 5: { class_type: 'KSampler', inputs: { ...base['5']!.inputs, latent_image: ['9', 0] } } }
   await studio.generate('s', 'c1', { prompt: 'a cabin with a yellow wall', count: 1 })
   await finish(1)
   await assert.rejects(tool('comfy_edit').execute({ action: 'edit', images: [1], change: 'make the wall blue' }, exec()), /Otherwise give "description"/)
   const made = await tool('comfy_edit').execute({ action: 'edit', images: [1], change: 'make the wall blue', description: 'a cabin with a blue wall' }, exec()) as { text: string }
   assert.equal(fake.jobs.at(-1)!.workflow['2']!.inputs.text, 'a cabin with a blue wall')
-  assert.match(made.text, /No edit workflow is chosen/)
+  assert.match(made.text, /No edit workflow is chosen.*These could do it: "change"\. .*Only the user can change/)
   fake.gone = true
   await assert.rejects(tool('comfy_edit').execute({ action: 'upscale', images: [1] }, exec()), /file of image 1 was deleted/)
 })

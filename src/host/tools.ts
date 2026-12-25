@@ -79,6 +79,10 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
     return { images: JSON.parse(JSON.stringify(images)) as Attachment[] }
   }
 
+  /** Names of workflows that can change an image right now. */
+  const editors = async (): Promise<string> =>
+    (await library.overview()).filter((item) => item.kind === 'edit' && item.problem === undefined).slice(0, 8).map((item) => `"${item.name}"`).join(', ')
+
   const answer = async (started: Started, verb: string, exec: Execution): Promise<Result> => {
     const note = started.note === undefined ? '' : ` ${started.note}`
     const what = `${verb} ${list(started.numbers)}.${note}`
@@ -169,10 +173,15 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
       const id = typeof args.workflow === 'string' && args.workflow !== '' ? (await library.find(args.workflow)).id : undefined
       const known = ids.some((one) => studio.promptOf(session, one) !== '')
       if (id === undefined && settings().editWorkflow === '' && known && (typeof args.description !== 'string' || args.description.trim() === '')) {
-        const fitting = (await library.overview()).filter((item) => item.kind === 'edit' && item.problem === undefined).slice(0, 8).map((item) => `"${item.name}"`)
-        throw new WorkflowError(`The user has not chosen an edit workflow. ${fitting.length === 0 ? '' : `Workflows that change an image: ${fitting.join(', ')}. If one clearly fits, give its name as "workflow", and tell the user which one you used. `}Otherwise give "description", the whole picture as it should look afterwards.`)
+        const fitting = await editors()
+        throw new WorkflowError(`The user has not chosen an edit workflow. ${fitting === '' ? '' : `Workflows that change an image: ${fitting}. If one clearly fits, give its name as "workflow", and tell the user which one you used. `}Otherwise give "description", the whole picture as it should look afterwards.`)
       }
-      return answer(await studio.edit(session, ids.map((source) => ({ source, change: args.change, description: typeof args.description === 'string' && args.description.trim() !== '' ? args.description : undefined, workflow: id, model: typeof args.model === 'string' ? args.model : undefined, options: args.options })), callOf(exec)), 'Started', exec)
+      const started = await studio.edit(session, ids.map((source) => ({ source, change: args.change, description: typeof args.description === 'string' && args.description.trim() !== '' ? args.description : undefined, workflow: id, model: typeof args.model === 'string' ? args.model : undefined, options: args.options })), callOf(exec))
+      if (started.note !== undefined) {
+        const fitting = await editors()
+        started.note += fitting === '' ? ' Only the user can choose one, in the plugin settings.' : ` These could do it: ${fitting}. Offer to try one that fits, by giving its name as "workflow". Only the user can change the plugin settings.`
+      }
+      return answer(started, 'Started', exec)
     },
   }, {
     name: 'comfy_look',
