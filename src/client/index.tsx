@@ -7,6 +7,7 @@ import { ID, TURN_KEY } from '../wire.ts'
 import { Gallery, type GalleryProps } from './gallery.tsx'
 import { Icon } from './icons.tsx'
 import { dictionaries, translator, type Key, type Translate } from './locales.ts'
+import { mascots } from './mascots.ts'
 import { ImagePanel } from './panel.tsx'
 import { SettingsPage, type Form } from './settings.tsx'
 import { showImage } from './store.ts'
@@ -19,11 +20,16 @@ const SPACE = 'comfyChat'
 const ADDRESS = `dsh-resource://${ID}`
 
 /** What is used of DSH's browser services. The full types change between versions. */
-interface Host {
+export interface Host {
   effect(run: () => () => void, label?: string): void
   get(name: string): any
   inject(names: string[], use: (ctx: Host) => void): void
-  locale: { register(space: string, dictionaries: Record<string, Record<Key, string>>): () => void }
+  locale: {
+    register(space: string, dictionaries: Record<string, Record<Key, string>>): () => void
+    bind(space: string): (key: Key) => string
+    getLocale?(): { active: string }
+    subscribe?(listener: () => void): () => void
+  }
   slots: { inject(slot: string, use: () => unknown): () => void; register(options: Record<string, unknown>, view: (props: any) => ReactNode): () => void }
   uiConversation: { events: { register(definition: unknown): unknown } }
   configForms: { get(space: string): Form }
@@ -62,6 +68,7 @@ export function apply(context: Context): void {
   })
   on('dictionaries', () => ctx.locale.register(SPACE, dictionaries))
   ctx.uiConversation.events.register(turnCalls)
+  mascots(ctx, SPACE)
 
   // Without DSH's sidebar the same panel opens over the page.
   let overlay: string | undefined

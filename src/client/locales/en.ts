@@ -170,6 +170,15 @@ export const en = {
   'problem.area': 'The marked area could not be read.',
   'problem.large': 'This is too large.',
   'problem.denied': 'Not allowed.',
+  'mascot.tray': 'The bar with the picked images',
+  'mascot.ready': 'Your picture is ready!',
+  'mascot.readyMany': '{n} pictures are ready!',
+  'mascot.failed': 'That picture didn’t work out',
+  'mascot.beret': 'Beret',
+  'mascot.camera': 'Camera',
+  'mascot.snack': 'Palette cookie',
+  'mascot.paint': 'Paint a picture',
+  'mascot.crumple': 'Start over',
 }
 
 export type Key = keyof typeof en

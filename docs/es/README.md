@@ -58,6 +58,7 @@ Un modelo de edición como Qwen Image Edit o FLUX Kontext sigue las instruccione
 - Las imágenes se guardan en `dsh-comfy-chat`, dentro de la carpeta de salida de ComfyUI, sea cual sea la carpeta que use el flujo de trabajo en ComfyUI. Si las borra de allí, el chat ya no puede mostrarlas.
 - El complemento solo lee imágenes adjuntas en DSH o situadas dentro de la carpeta del chat.
 - No toca los adjuntos ni los borradores de DSH y está hecho para funcionar junto a [Clean Paste](https://github.com/DumiFlex/dsh-clean-paste), Claude style y better sidebar.
+- Con [Pixel Mascots](https://www.npmjs.com/package/dsh-pixel-mascots) (posterior a 1.2.1), sus mascotas se ponen sobre la barra con las imágenes elegidas en vez de delante, y una pinta un cuadro cuando las suyas están listas. También reciben una boina, una cámara y una galleta paleta. Se puede desactivar en sus ajustes, en Mascotas.
 - Habla los ocho idiomas de DSH y sigue su ajuste de idioma. Lo que comunica un nodo de ComfyUI se queda en las palabras de ese nodo.
 - Por ahora solo imágenes: ni vídeo ni audio.
 

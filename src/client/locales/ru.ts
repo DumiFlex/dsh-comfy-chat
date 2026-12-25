@@ -172,4 +172,13 @@ export const ru: Dictionary = {
   'problem.area': 'Не удалось прочитать отмеченную область.',
   'problem.large': 'Слишком большой размер.',
   'problem.denied': 'Не разрешено.',
+  'mascot.tray': 'Полоса с выбранными изображениями',
+  'mascot.ready': 'Изображение готово!',
+  'mascot.readyMany': 'Готово изображений: {n}!',
+  'mascot.failed': 'Это изображение не получилось',
+  'mascot.beret': 'Берет',
+  'mascot.camera': 'Фотоаппарат',
+  'mascot.snack': 'Печенье-палитра',
+  'mascot.paint': 'Нарисовать картину',
+  'mascot.crumple': 'Начать заново',
 }
