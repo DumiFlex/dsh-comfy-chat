@@ -58,6 +58,7 @@ Qwen Image Edit 或 FLUX Kontext 等编辑模型比自动方式更能遵循指�
 - 图片保存在 ComfyUI 输出文件夹的 `dsh-comfy-chat` 中，与工作流在 ComfyUI 中使用的文件夹无关。如果在那里删除，对话中就无法再显示。
 - 插件只读取在 DSH 中附加的图片，或对话所在文件夹内的图片。
 - 它不会改动 DSH 的附件和草稿，并可与 [Clean Paste](https://github.com/DumiFlex/dsh-clean-paste)、Claude style 和 better sidebar 一起使用。
+- 安装 [Pixel Mascots](https://www.npmjs.com/package/dsh-pixel-mascots)（需高于 1.2.1）后，宠物会站在已选图片栏上，而不是挡在前面；图片做好时，会有一只画一幅画。它们还会得到贝雷帽、相机和调色盘饼干。可以在它们设置的“宠物”中关闭。
 - 它支持 DSH 的全部八种语言，并跟随它的语言设置。ComfyUI 节点报告的内容保持节点的原文。
 - 目前仅支持图片，不支持视频和音频。
 

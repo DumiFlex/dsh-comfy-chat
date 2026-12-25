@@ -44,11 +44,14 @@ const opened: string[] = []
 const saved: unknown[] = []
 const form = { getSnapshot: () => snapshot, subscribe: () => () => {}, set: async (...args: unknown[]) => { saved.push(args); return true } }
 const snapshot = { status: 'ready', value: DEFAULTS, base: {}, user: DEFAULTS, revision: 1, writable: true }
+let language = 'en'
+let switched = (): void => {}
+let meetMascots = (_: unknown): void => {}
 const ctx = {
   effect: (run: () => () => void) => { disposers.push(run()) },
   get: (name: string) => (name === 'sidebarRight' ? { openResource: (address: string) => { opened.push(address) } } : undefined),
-  inject: () => {},
-  locale: { register: () => () => {} },
+  inject: (names: string[], use: (side: unknown) => void) => { if (names.includes('pixelMascots')) meetMascots = (pixelMascots) => { use({ effect: ctx.effect, pixelMascots }) } },
+  locale: { register: () => () => {}, bind: () => (key: Key) => en[key], getLocale: () => ({ active: language }), subscribe: (listener: () => void) => { switched = listener; return () => {} } },
   slots: {
     inject: (_: string, use: () => unknown) => { use(); return () => {} },
     register: (options: { name: string }, component: (props: any) => ReactNode) => { views[options.name] = component; return () => {} },
@@ -189,6 +192,36 @@ test('settings: connection, workflows, and a change is saved', async () => {
 test('unloading the plugin removes its styles', () => {
   for (const dispose of disposers) dispose()
   assert.equal(document.querySelectorAll('style[data-plugin]').length, 0)
+})
+
+test('mascots: they hear when all images are through, and our things leave with us', async () => {
+  const reacted: unknown[] = []
+  const brought: { avoid: () => Element[]; places: { elements: () => Element[] }[] }[] = []
+  let removed = 0
+  const before = disposers.length
+  meetMascots({ add: (one: (typeof brought)[0]) => { brought.push(one); return { react: (what: string, { text }: { text: string }) => { reacted.push([what, text]); return true }, remove: () => { removed++ } } } })
+  const group = (...images: ImageView[]) => ({ groups: [{ id: 'g', callId: 'c', kind: 'generate' as const, sources: [], images }] })
+  show({ ...group(image(1), image(2)), picks: ['i1'] })
+  await render('conversation.input.dock')
+  assert.equal(reacted.length, 0, 'images that were there already are not news')
+  assert.equal(brought[0]!.avoid().length, 1)
+  assert.deepEqual(brought[0]!.places[0]!.elements(), brought[0]!.avoid())
+  const wait = (ms: number): Promise<void> => act(async () => { await new Promise((done) => { setTimeout(done, ms) }) })
+  show({ ...group(image(1), image(2, { status: 'running' }), image(3, { status: 'queued' })), picks: ['i1'] })
+  await wait(2600)
+  show({ ...group(image(1), image(2), image(3, { status: 'running' })), picks: ['i1'] })
+  await wait(500)
+  assert.equal(reacted.length, 0, 'not all are through')
+  show({ ...group(image(1), image(2), image(3)), picks: ['i1'] })
+  await wait(500)
+  assert.deepEqual(reacted, [['paint', '2 pictures are ready!']])
+  switched()
+  assert.equal(brought.length, 1, 'the same language')
+  language = 'de'
+  switched()
+  assert.deepEqual([brought.length, removed], [2, 1])
+  disposers.splice(before).forEach((stop) => { stop() })
+  assert.equal(removed, 2)
 })
 
 test('settings: a workflow keeps how its model likes to be asked, and the words every image gets', async () => {

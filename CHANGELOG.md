@@ -10,3 +10,4 @@
 - Ask for several different pictures at once, such as a fox, a cat and an owl. They appear side by side.
 - Open an image in DSH's own image viewer or in the sidebar, with a button for each. Labels, buttons and marks on images follow the colour theme.
 - Comfy Chat speaks all eight languages of DeepSeek Harness and follows its language setting: the images and their buttons, the edit panel, the settings page, its page under Plugins and the README.
+- With [Pixel Mascots](https://www.npmjs.com/package/dsh-pixel-mascots) installed, your mascots stand on the bar with the picked images instead of in front of it, and one of them paints a picture when yours are ready. They also get a beret, a camera and a palette cookie from this plugin. Needs a version of Pixel Mascots newer than 1.2.1, and changes nothing without it.
