@@ -12,6 +12,8 @@ export function Tray({ sessionId, t, open }: { sessionId: string; t: Translate; 
   const [choosing, setChoosing] = useState(false)
   const images = allImages(view)
   const picked = (view?.picks ?? []).flatMap((id) => images.find((image) => image.id === id) ?? [])
+  // The bar stays mounted while it is hidden, so the next picks would find the last choice still open.
+  if (choosing && picked.length === 0) setChoosing(false)
   if (picked.length === 0 && error === undefined) return null
   const run = (action: Action): void => {
     setChoosing(false)

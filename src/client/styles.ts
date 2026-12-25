@@ -42,7 +42,7 @@ export const CSS = `
 .dcc-btn.dcc-retry{position:absolute;left:8px;bottom:36px;background:var(--dcc-base)}
 
 /* Tucked behind the message box, so the two read as one piece. */
-.dcc-tray{container-type:inline-size;width:calc(100% - 2*var(--dsh-composer-side-clearance,16px));max-width:var(--dsh-composer-card-max-width,712px);margin:0 auto -18px;padding:8px 10px 22px;border:1px solid var(--dcc-line);border-radius:14px 14px 0 0;background:color-mix(in srgb,var(--dcc-ink) 3%,var(--dcc-base))}
+.dcc-tray{container-type:inline-size;width:calc(100% - 2*var(--dsh-composer-side-clearance,16px));max-width:var(--dsh-composer-card-max-width,712px);margin:0 auto;padding:8px 10px;border:1px solid var(--dcc-line);border-radius:14px;background:color-mix(in srgb,var(--dcc-ink) 3%,var(--dcc-base))}
 .dcc-row{display:flex;align-items:center;gap:10px;min-width:0}
 .dcc-thumbs{display:flex;gap:6px;flex:0 1 auto;min-width:36px;overflow-x:auto;scrollbar-width:none}
 .dcc-thumb{position:relative;flex:none;width:36px;height:36px;padding:0;border:0;border-radius:9px;overflow:hidden;background:var(--dcc-fill);cursor:pointer}
@@ -88,12 +88,15 @@ export const CSS = `
 .dcc-switch:checked{background:var(--dcc-accent)}.dcc-switch:checked::before{transform:translateX(16px)}.dcc-switch:disabled{opacity:.5}
 .dcc-setup{padding:12px 0 4px}
 .dcc-options{min-width:0;margin:12px 0;padding:4px 0;border:1px solid var(--dcc-line);border-radius:9px}
-/* A shadow at an edge while there is more behind it: the first two layers move with the list and cover it at the end. */
-.dcc-list{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dcc-ink) 40%,transparent) transparent;display:flex;flex-direction:column;gap:2px;max-height:420px;padding:4px 12px;overflow-y:auto;background:linear-gradient(var(--dcc-base) 40%,transparent) top/100% 36px no-repeat local,linear-gradient(transparent,var(--dcc-base) 60%) bottom/100% 36px no-repeat local,linear-gradient(color-mix(in srgb,var(--dcc-ink) 26%,transparent),transparent) top/100% 12px no-repeat scroll,linear-gradient(transparent,color-mix(in srgb,var(--dcc-ink) 26%,transparent)) bottom/100% 12px no-repeat scroll}
+/* The list fades out at an edge while there is more behind it. Without scroll timelines only the scrollbar shows that. */
+@property --dcc-above{syntax:'<length>';inherits:false;initial-value:0px}
+@property --dcc-below{syntax:'<length>';inherits:false;initial-value:0px}
+@keyframes dcc-more{0%{--dcc-above:0px;--dcc-below:40px}8%{--dcc-above:40px}92%{--dcc-below:40px}100%{--dcc-above:40px;--dcc-below:0px}}
+.dcc-list{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dcc-ink) 40%,transparent) transparent;display:flex;flex-direction:column;gap:2px;max-height:420px;padding:4px 12px;overflow-y:auto;mask-image:linear-gradient(transparent,#000 var(--dcc-above),#000 calc(100% - var(--dcc-below)),transparent);animation:dcc-more linear both;animation-timeline:scroll(self)}
 .dcc-list>*{flex:none}
 .dcc-options legend{margin-left:8px;padding:0 4px;font-weight:500}
 .dcc-options label{display:flex;align-items:baseline;gap:8px;min-width:0}.dcc-options span{overflow-wrap:anywhere}.dcc-options small{margin-left:auto;color:var(--dcc-soft);text-align:right;overflow-wrap:anywhere}
 .dcc-model{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}.dcc-model input[type=text]{min-height:30px;width:240px;font-size:13px}
 .dcc-options input{accent-color:var(--dcc-accent)}
-@media(prefers-reduced-motion:reduce){.dcc *,.dcc *::before{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){.dcc *:not(.dcc-list),.dcc *::before{animation:none!important;transition:none!important}}
 `
