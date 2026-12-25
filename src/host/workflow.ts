@@ -639,17 +639,35 @@ export function resized(analysis: Analysis, filled: ApiWorkflow, width: number, 
   return workflow
 }
 
-/** The picture gets more room, which the edit model fills. The picture itself is put back over the result. */
-export function extended(analysis: Analysis, filled: ApiWorkflow, image: string, room: { left: number; right: number; top: number; bottom: number }, width: number, height: number): ApiWorkflow {
-  const workflow = structuredClone(filled)
-  const wider = add(workflow, 'ImagePadForOutpaint', { image: [add(workflow, 'LoadImage', { image }), 0], ...room, feathering: Math.min(40, Math.round(Math.min(width, height) / 16)) })
-  const loaders = new Set(analysis.pictures.map(([id]) => id))
-  for (const id of Object.keys(filled)) {
-    for (const [name, value] of Object.entries(workflow[id]!.inputs)) if (isLink(value) && value[1] === 0 && loaders.has(value[0])) workflow[id]!.inputs[name] = [wider, 0]
-  }
-  const inputs = workflow[analysis.output]!.inputs
-  const made = add(workflow, 'ImageScale', { image: inputs.images, upscale_method: 'lanczos', width, height, crop: 'disabled' })
-  inputs.images = [add(workflow, 'ImageCompositeMasked', { destination: [wider, 0], source: [made, 0], x: 0, y: 0, resize_source: false, mask: [wider, 1] }), 0]
+export interface Extension {
+  /** The edit workflow, filled for this step. */
+  filled: ApiWorkflow
+  room: { left: number; right: number; top: number; bottom: number }
+  /** With the new room. */
+  width: number
+  height: number
+}
+
+/** The picture gets more room, which the edit model fills, step by step. The picture itself is put back over each result. */
+export function extended({ pictures, output }: Analysis, image: string, steps: Extension[]): ApiWorkflow {
+  const workflow: ApiWorkflow = {}
+  let before: [string, number] = [add(workflow, 'LoadImage', { image }), 0]
+  const loaders = new Set(pictures.map(([id]) => id))
+  steps.forEach(({ filled, room, width, height }, at) => {
+    const last = at === steps.length - 1
+    const named = (id: string): string => (last ? id : `step${at + 1}-${id}`)
+    const feathering = Math.min(40, Math.round(Math.min(width, height) / 16))
+    const wider = add(workflow, 'ImagePadForOutpaint', { image: before, ...room, feathering })
+    for (const [id, node] of Object.entries(structuredClone(filled))) {
+      for (const [name, value] of Object.entries(node.inputs)) if (isLink(value)) node.inputs[name] = value[1] === 0 && loaders.has(value[0]) ? [wider, 0] : [named(value[0]), value[1]]
+      workflow[named(id)] = node
+    }
+    const { inputs } = workflow[named(output)]!
+    const made = add(workflow, 'ImageScale', { image: inputs.images, upscale_method: 'lanczos', width, height, crop: 'disabled' })
+    before = [add(workflow, 'ImageCompositeMasked', { destination: [wider, 0], source: [made, 0], x: 0, y: 0, resize_source: false, mask: [wider, 1] }), 0]
+    if (last) inputs.images = before
+    else delete workflow[named(output)]
+  })
   return workflow
 }
 

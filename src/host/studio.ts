@@ -2,7 +2,7 @@
 // which image came from which. The only place that changes them.
 
 import { EDITOR_NAMES, isEditor, jobOf, markedPrompt, pointed } from './editors.ts'
-import { canExtend, cutting, extendPrompt, finding, roomFor, type Wanted } from './fixes.ts'
+import { canExtend, cutting, extendPrompt, extension, finding, roomFor, type Wanted } from './fixes.ts'
 import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { readdir, rename } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -471,15 +471,19 @@ export class Studio {
   async extend(sessionId: string, id: string, side: Side, callId?: string): Promise<Started> {
     const { session, items } = await this.#sources(sessionId, [id])
     const item = items[0]!
-    const editor = await this.#library.editor()
-    if (editor === undefined || !canExtend(await this.#comfy.info())) throw new WorkflowError(`Extending a picture needs an edit model such as ${EDITOR_NAMES}.`)
+    const plan = extension(side, await this.#library.editors())
+    if (plan === undefined || !canExtend(await this.#comfy.info())) throw new WorkflowError(`Extending a picture needs an edit model such as ${EDITOR_NAMES}.`)
     if (item.width === undefined || item.height === undefined) throw new WorkflowError(`The size of image ${item.n} is not known.`)
-    const { analysis, info, titles, name } = await this.#library.load(editor)
+    const { analysis, info, titles, name } = await this.#library.load(plan.editor)
     const image = loadName(item.file!)
-    const room = roomFor(side, item.width, item.height)
-    const [width, height] = [item.width + room.left + room.right, item.height + room.top + room.bottom]
-    const filled = fill(analysis, { prompt: extendPrompt(side), image, seed: randomInt(2 ** 32) }, info, titles)
-    return this.#start(session, { callId: callId ?? this.#home(session, items), kind: 'extend', sources: [item.n] }, [{ ...kept(item), workflow: extended(analysis, filled, image, room, width, height), name, shape: [width, height] }])
+    let [width, height]: [number, number] = [item.width, item.height]
+    const steps = plan.steps.map((one) => {
+      const room = roomFor(one, width, height)
+      width += room.left + room.right
+      height += room.top + room.bottom
+      return { filled: fill(analysis, { prompt: extendPrompt(one), image, seed: randomInt(2 ** 32) }, info, titles), room, width, height }
+    })
+    return this.#start(session, { callId: callId ?? this.#home(session, items), kind: 'extend', sources: [item.n] }, [{ ...kept(item), workflow: extended(analysis, image, steps), name, shape: [width, height] }])
   }
 
   async cutout(sessionId: string, ids: string[], callId?: string): Promise<Started> {
