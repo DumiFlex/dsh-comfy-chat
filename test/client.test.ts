@@ -30,6 +30,7 @@ globalThis.fetch = (async (address: string, init?: RequestInit) => {
   if (init !== undefined) sent.push({ path, body: JSON.parse(String(init.body)) })
   if (path === 'workflows') answer = [{ id: 'built-in', name: 'Built-in', source: 'built-in' }, { id: 'comfyui:qwen.json', name: 'qwen', source: 'comfyui' }]
   if (path === 'choices') answer = { models: [{ name: 'sdxl/anime.safetensors' }, { name: 'photo.safetensors', note: 'people' }], usual: 'photo.safetensors', drafts: false, check: true }
+  if (path === 'finished') answer = { at: ++revision, chats: address.endsWith('at=') ? [] : [{ session: 'known', count: 2, failed: 0, prompt: 'a fox' }] }
   if (path === 'connection') answer = { ok: true, version: '0.50.0', device: 'Test GPU', workflows: 1 }
   if (path === 'shelf') answer = { revision: ++revision, images: shelf }
   if (path === 'discard') answer = { kept: 1 }
@@ -52,7 +53,8 @@ const views: Record<string, (props: any) => ReactNode> = {}
 const disposers: (() => void)[] = []
 const opened: string[] = []
 const saved: unknown[] = []
-const form = { getSnapshot: () => snapshot, subscribe: () => () => {}, set: async (...args: unknown[]) => { saved.push(args); return true } }
+const listeners = new Set<() => void>()
+const form = { getSnapshot: () => snapshot, subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }, set: async (...args: unknown[]) => { saved.push(args); return true } }
 const snapshot = { status: 'ready', value: DEFAULTS, base: {}, user: DEFAULTS, revision: 1, writable: true }
 let language = 'en'
 let switched = (): void => {}
@@ -304,6 +306,36 @@ test('panel: the prompt can be changed and run again with the same seed', async 
   assert.deepEqual(sent.at(-1), { path: 'act', body: { session: 'prompts', action: 'again', image: 'i1', prompt: 'a red fox', sameSeed: true } })
 })
 
+test('ready notice: only when turned on and allowed, and only while DSH is not in front', async (t) => {
+  const shown: any[] = []
+  class Notice { static permission = 'default'; static requestPermission = async () => Notice.permission; onclick?: () => void; constructor(title: string, options: any) { shown.push({ title, ...options, press: () => this.onclick!() }) } close(): void {} }
+  ;(globalThis as any).Notification = Notice
+  t.after(() => { delete (globalThis as any).Notification; snapshot.value = DEFAULTS; for (const listener of listeners) listener() })
+  await render('plugins.bundle.config')
+  const box = (): HTMLInputElement => [...container.querySelectorAll('input')].find((one) => one.labels?.[0]?.textContent === 'Tell me when images are ready')!
+  Notice.permission = 'denied'
+  await act(async () => { box().click() })
+  assert.match(container.textContent!, /Your browser blocks notices/)
+  assert.doesNotMatch(JSON.stringify(saved), /notify/)
+  Notice.permission = 'granted'
+  await act(async () => { box().click() })
+  assert.match(JSON.stringify(saved), /"notify",true/)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  snapshot.value = { ...DEFAULTS, notify: true }
+  for (const listener of listeners) listener()
+  const rest = (): Promise<void> => new Promise((done) => { setImmediate(() => { setImmediate(done) }) })
+  await rest()
+  document.hasFocus = () => true
+  t.mock.timers.tick(3000); await rest()
+  assert.equal(shown.length, 0)
+  document.hasFocus = () => false
+  t.mock.timers.tick(3000); await rest()
+  assert.deepEqual([shown[0]?.title, shown[0]?.body], ['Images are ready', 'a fox'])
+  window.focus = () => {}
+  shown[0].press()
+  assert.equal(visited.at(-1), 'known')
+})
+
 test('unloading the plugin removes its styles', () => {
   for (const dispose of disposers) dispose()
   assert.equal(document.querySelectorAll('style[data-plugin]').length, 0)
@@ -412,4 +444,11 @@ test('drafts are named as such and can be finished, from the bar and from the me
   await render('conversation.input.dock')
   await press('Finish')
   assert.deepEqual(sent.at(-1)!.body, { session: `s${session}`, action: 'finish' })
+})
+
+test('gallery: says about how long it takes, or that other programs come first', async () => {
+  const group = { callId: 'c', kind: 'generate' as const, sources: [], images: [image(1, { status: 'queued' })] }
+  show({ groups: [{ ...group, id: 'g1', left: 42 }, { ...group, id: 'g2', left: 130 }, { ...group, id: 'g3', others: 2 }] })
+  await render('conversation.chat.turnTail', turn('c'))
+  assert.match(container.textContent!, /About 45 s left.*About 2 min left.*Jobs ahead: 2/)
 })

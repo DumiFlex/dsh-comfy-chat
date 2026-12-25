@@ -63,6 +63,7 @@ Il ne télécharge jamais rien. Sans jeu complet, il repeint l’image à partir
 | Me montrer d’abord le prompt | désactivé | Rien ne démarre sans votre accord |
 | Montrer les images au modèle du chat | quand vous le demandez | Ou toujours, ou jamais |
 | Aperçus en direct | activé | |
+| Me prévenir quand les images sont prêtes | désactivé | Une notification du navigateur ou de l’ordinateur pendant que vous faites autre chose |
 
 ## Bon à savoir
 

@@ -178,6 +178,13 @@ export class Comfy {
     return { state: inQueue(queue.queue_pending, prompt) ? 'queued' : 'unknown', files: [] }
   }
 
+  /** Every job ComfyUI still has to do, the running one first. */
+  async queue(): Promise<string[]> {
+    const { queue_running: running, queue_pending: pending } = await this.#json('/queue') as Record<string, unknown>
+    const rows = (value: unknown): [number, string][] => (Array.isArray(value) ? value.filter((row) => Array.isArray(row) && typeof row[1] === 'string') : [])
+    return [...rows(running), ...rows(pending).sort((a, b) => a[0] - b[0])].map(([, prompt]) => prompt)
+  }
+
   async view(file: ComfyFile, range?: string, preview?: string): Promise<Response> {
     const response = await this.request(`/view?${new URLSearchParams({ ...file, ...(preview === undefined ? {} : { preview }) })}`, { timeoutMs: 120_000, headers: range === undefined ? {} : { range } })
     if (!response.ok) throw new ComfyError(response.status === 404 ? 'ComfyUI no longer has this image file.' : `ComfyUI answered with error ${response.status}.`, response.status)

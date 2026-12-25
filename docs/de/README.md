@@ -63,6 +63,7 @@ Es lädt nie etwas herunter. Ohne vollständigen Satz malt es das Bild nach eine
 | Prompt vorher zeigen | aus | Es startet erst, wenn Sie zustimmen |
 | Dem Chat-Modell Bilder zeigen | wenn Sie darum bitten | Oder immer, oder nie |
 | Live-Vorschau | an | |
+| Melden, wenn Bilder fertig sind | aus | Eine Mitteilung des Browsers oder Computers, während Sie etwas anderes tun |
 
 ## Gut zu wissen
 

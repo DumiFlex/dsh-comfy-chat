@@ -7,6 +7,7 @@ import { ID, TURN_KEY } from '../wire.ts'
 import { Gallery, type GalleryProps } from './gallery.tsx'
 import { Icon } from './icons.tsx'
 import { dictionaries, translator, type Key, type Translate } from './locales.ts'
+import { notify } from './notify.ts'
 import { mascots } from './mascots.ts'
 import { ImagePanel } from './panel.tsx'
 import { SettingsPage, type Form } from './settings.tsx'
@@ -97,6 +98,8 @@ export function apply(context: Context): void {
     return workspace === undefined || !listed ? undefined : () => { workspace.openSession(session) }
   }
   const translate = ctx.locale.bind(SPACE)
+
+  on('ready notice', () => notify(ctx.configForms.get(ID), translator(translate), (session) => { visitor(session)?.() }))
 
   // The entry in the left sidebar and the page it opens find each other by this id.
   slot('sidebar.panellist', { id: ID, order: 60, label: () => translate('shelf.title') }, ({ size }: { size?: number }) => <Icon name="images" size={size} />)

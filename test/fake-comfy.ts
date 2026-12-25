@@ -26,6 +26,8 @@ export interface FakeComfy {
   requests: { path: string; headers: IncomingMessage['headers']; body: string }[]
   /** Next answer to a new job, instead of taking it. */
   refuse?: object
+  /** Jobs of other programs, in front of ours. */
+  others: string[]
   /** Answers only without the /api prefix, like very old versions. */
   old?: boolean
   /** The files of finished images were deleted. */
@@ -59,7 +61,7 @@ export async function fakeComfy(): Promise<FakeComfy> {
       return send({ prompt_id: id })
     }
     if (path.startsWith('/history/')) return send(fake.history)
-    if (path === '/queue') return send({ queue_running: [], queue_pending: fake.jobs.filter(({ id }) => fake.history[id] === undefined).map(({ id }, index) => [index, id]) })
+    if (path === '/queue') return send({ queue_running: fake.others.slice(0, 1).map((id) => [0, id]), queue_pending: [...fake.others.slice(1).map((id) => ({ id })), ...fake.jobs].filter(({ id }) => fake.history[id] === undefined).map(({ id }, index) => [index, id]) })
     if (path === '/internal/folder_paths') return send({ checkpoints: ['/models/checkpoints', ...fake.output === undefined ? [] : [join(fake.output, 'checkpoints')]] })
     if (path === '/view' && fake.gone === true) return send({}, 404)
     if (path === '/view') { res.writeHead(200); res.end(png(512, 512)); return }
@@ -69,7 +71,7 @@ export async function fakeComfy(): Promise<FakeComfy> {
   await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done) })
   const fake: FakeComfy = {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    info: objectInfo, jobs: [], saved: {}, history: {}, requests: [],
+    info: objectInfo, jobs: [], saved: {}, history: {}, requests: [], others: [],
     finish(id) { fake.history[id] = { status: { status_str: 'success' }, outputs: { 7: { images: [{ filename: `${id}.png`, subfolder: '', type: 'output' }] } } } },
     close: () => new Promise((done) => { server.closeAllConnections(); server.close(() => { done() }) }),
   }

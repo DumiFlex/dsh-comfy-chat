@@ -63,6 +63,7 @@ Ele nunca baixa nada. Sem um conjunto completo, repinta a imagem a partir de uma
 | Mostrar o prompt antes | desligado | Nada é executado até você aceitar |
 | Mostrar as imagens ao modelo do chat | quando você pedir | Ou sempre, ou nunca |
 | Prévias ao vivo | ativado | |
+| Avisar quando as imagens estiverem prontas | desligado | Um aviso do navegador ou do computador enquanto você faz outra coisa |
 
 ## Bom saber
 

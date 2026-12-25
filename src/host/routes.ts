@@ -65,6 +65,7 @@ export async function handle(ctx: Context, { comfy, studio, library }: RouteCont
           return json(String(view.revision) === ask('revision') ? { revision: view.revision } : view)
         }
         case 'shelf': return json(studio.shelf(ask('revision')))
+        case 'finished': return json(studio.finished(ask('at')))
         case 'image': return await sendImage(comfy, studio, url, res)
         case 'images': return await sendImages(studio, ask('ids').split(',').filter(Boolean), res)
         case 'choices': return json(await studio.choices())

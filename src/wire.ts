@@ -52,6 +52,10 @@ export interface GroupView {
   change?: string
   /** Prompts the user is asked to read first. */
   asking?: string[]
+  /** Seconds until all of its images are made, once images like these were timed. */
+  left?: number
+  /** Jobs of other programs that ComfyUI does first. */
+  others?: number
   images: ImageView[]
 }
 
@@ -65,6 +69,9 @@ export interface SessionView {
   editing: 'instruction' | 'description'
   wishes: Wishes
 }
+
+/** Chats whose images are all finished, since the last time a browser asked. */
+export interface Finished { at: number; chats: { session: string; count: number; failed: number; prompt: string }[] }
 
 export const SHAPES = { square: [1, 1], portrait: [3, 4], tall: [9, 16], landscape: [4, 3], wide: [16, 9] } as const
 export type Shape = keyof typeof SHAPES
@@ -148,6 +155,7 @@ export interface Settings {
   showImagesToModel: 'ask' | 'always' | 'never'
   livePreviews: boolean
   draftsFirst: boolean
+  notify: boolean
   checkPrompt: boolean
   generateWorkflow: string
   upscaleWorkflow: string
@@ -162,6 +170,7 @@ export const DEFAULTS: Settings = {
   showImagesToModel: 'ask',
   livePreviews: true,
   draftsFirst: false,
+  notify: false,
   checkPrompt: false,
   generateWorkflow: '',
   upscaleWorkflow: '',

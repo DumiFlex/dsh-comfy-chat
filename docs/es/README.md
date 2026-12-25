@@ -63,6 +63,7 @@ Nunca descarga nada. Sin un juego completo, repinta la imagen a partir de una de
 | Mostrarme antes el prompt | desactivado | No se ejecuta nada hasta que usted lo acepte |
 | Mostrar las imágenes al modelo del chat | cuando lo pida | O siempre, o nunca |
 | Vista previa en directo | activado | |
+| Avisarme cuando las imágenes estén listas | desactivado | Un aviso del navegador o del ordenador mientras hace otra cosa |
 
 ## Conviene saber
 
