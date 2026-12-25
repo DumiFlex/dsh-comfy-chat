@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { ImageView } from '../wire.ts'
 import { Icon } from './icons.tsx'
-import type { Translate } from './locales.ts'
+import { explain, workflowName, type Translate } from './locales.ts'
 import { areaOf, maskOf, paint, type Stroke } from './mask.ts'
 import { allImages, downloadUrl, family, imageUrl, reveal, showImage, useChat, useShownImage } from './store.ts'
 
@@ -87,7 +87,7 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
         : (
           <div className="dcc-stage" data-empty style={{ aspectRatio: '1' }}>
             {image.preview !== undefined && <img src={imageUrl(image, false)} alt="" />}
-            <span className="dcc-badge">{busyImage ? `${image.n} · ${image.status === 'queued' ? t('waiting') : `${Math.round((image.progress ?? 0) * 100)}%`}` : image.error ?? t(image.status as 'failed' | 'cancelled')}</span>
+            <span className="dcc-badge">{busyImage ? `${image.n} · ${image.status === 'queued' ? t('waiting') : `${Math.round((image.progress ?? 0) * 100)}%`}` : image.error !== undefined ? explain(image.error, t) : t(image.status as 'failed' | 'cancelled')}</span>
           </div>
         )}
       {image.status === 'done' && (
@@ -117,7 +117,7 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
               <button type="button" className="dcc-btn" aria-pressed={fromOriginal} onClick={() => { setFromOriginal(true) }}>{t('original')}</button>
             </fieldset>
           )}
-          {error !== undefined && <p className="dcc-error" role="alert">{error}</p>}
+          {error !== undefined && <p className="dcc-error" role="alert">{explain(error, t)}</p>}
           <button type="submit" className="dcc-btn" data-primary disabled={!ready}>{t(busy ? 'applying' : 'apply')}</button>
         </form>
       )}
@@ -139,7 +139,7 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
         <dl className="dcc-details">
           {image.prompt !== '' && <><dt>{t('prompt')}</dt><dd>{image.prompt}</dd></>}
           {image.width !== undefined && <><dt>{t('size')}</dt><dd>{image.width} × {image.height}</dd></>}
-          {image.workflow !== '' && <><dt>{t('workflow')}</dt><dd>{image.workflow}</dd></>}
+          {image.workflow !== '' && <><dt>{t('workflow')}</dt><dd>{workflowName(image.workflow, t)}</dd></>}
           {image.model !== undefined && <><dt>{t('model')}</dt><dd>{image.model}</dd></>}
           {image.seed !== undefined && <><dt>{t('seed')}</dt><dd>{image.seed}</dd></>}
         </dl>

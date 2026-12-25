@@ -6,3 +6,4 @@
 - Choose which models fit each workflow, with a note for each. The chat uses the usual one unless you ask for another, and can show several models side by side.
 - Workflows with their own prompt, such as ones that fill in wildcards, can run with it: ask to use the workflow's own prompt.
 - Open an image in DSH's own image viewer or in the sidebar, with a button for each. Labels, buttons and marks on images follow the colour theme.
+- Comfy Chat speaks all eight languages of DeepSeek Harness and follows its language setting: the images and their buttons, the edit panel, the settings page, its page under Plugins and the README.
