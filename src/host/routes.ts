@@ -64,6 +64,7 @@ export async function handle(ctx: Context, { comfy, studio, library }: RouteCont
           const view = studio.view(ask('id'))
           return json(String(view.revision) === ask('revision') ? { revision: view.revision } : view)
         }
+        case 'shelf': return json(studio.shelf(ask('revision')))
         case 'image': return await sendImage(comfy, studio, url, res)
         case 'workflows': return json(await library.list())
         case 'workflow': return json(await library.detail(ask('id')))
@@ -77,6 +78,7 @@ export async function handle(ctx: Context, { comfy, studio, library }: RouteCont
       case 'pick': studio.pick(session, typeof body.toggle === 'string' ? body.toggle : null); return json(studio.view(session))
       case 'cancel': await studio.cancel(session, String(body.image)); return json(studio.view(session))
       case 'act': await act(studio, session, body); return json(studio.view(session))
+      case 'discard': return json({ kept: await studio.discard(Array.isArray(body.images) ? body.images.map(String) : []) })
       case 'connection': return json(await test(comfy, library))
       case 'free': await comfy.freeMemory(); return json({})
       case 'configure': await library.configure(String(body.id), body.setup ?? {}); return json(await library.detail(String(body.id)))

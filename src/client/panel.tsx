@@ -88,7 +88,7 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
         : (
           <div className="dcc-stage" data-empty style={{ aspectRatio: '1' }}>
             {image.preview !== undefined && <img src={imageUrl(image, false)} alt="" />}
-            <span className="dcc-badge">{busyImage ? `${image.n} · ${image.status === 'queued' ? t('waiting') : `${Math.round((image.progress ?? 0) * 100)}%`}` : image.error !== undefined ? explain(image.error, t) : t(image.status as 'failed' | 'cancelled')}</span>
+            <span className="dcc-badge">{busyImage ? `${image.n} · ${image.status === 'queued' ? t('waiting') : `${Math.round((image.progress ?? 0) * 100)}%`}` : image.error !== undefined ? explain(image.error, t) : t(image.status as 'failed' | 'cancelled' | 'gone')}</span>
           </div>
         )}
       {image.status === 'done' && (

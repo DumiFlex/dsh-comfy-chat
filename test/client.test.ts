@@ -6,7 +6,7 @@ import { afterEach, test } from 'node:test'
 import { JSDOM } from 'jsdom'
 import type { ReactNode } from 'react'
 import { dictionaries, en, explain, translator, type Key } from '../src/client/locales.ts'
-import { DEFAULTS, ID, ROUTE, type ImageView, type SessionView } from '../src/wire.ts'
+import { DEFAULTS, ID, ROUTE, type ImageView, type SessionView, type ShelfImage } from '../src/wire.ts'
 
 const require = createRequire(import.meta.url)
 const bundle = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
@@ -17,6 +17,8 @@ Object.assign(globalThis, { window, document, requestAnimationFrame: window.requ
 const image = (n: number, more: Partial<ImageView> = {}): ImageView => ({ id: `i${n}`, n, kind: 'generate', status: 'done', prompt: 'a fox', workflow: 'Built-in', width: 512, height: 512, ...more })
 let view: SessionView
 let revision = 0
+let shelf: ShelfImage[] = []
+const visited: string[] = []
 let detail: any
 const sent: { path: string; body: any }[] = []
 const show = (next: Partial<SessionView>): void => { view = { revision: ++revision, groups: [], sources: [], picks: [], editing: 'description', ...next } }
@@ -26,6 +28,8 @@ globalThis.fetch = (async (address: string, init?: RequestInit) => {
   if (init !== undefined) sent.push({ path, body: JSON.parse(String(init.body)) })
   if (path === 'workflows') answer = [{ id: 'built-in', name: 'Built-in', source: 'built-in' }, { id: 'comfyui:qwen.json', name: 'qwen', source: 'comfyui' }]
   if (path === 'connection') answer = { ok: true, version: '0.50.0', device: 'Test GPU', workflows: 1 }
+  if (path === 'shelf') answer = { revision: ++revision, images: shelf }
+  if (path === 'discard') answer = { kept: 1 }
   if (path === 'workflow') answer = detail
   if (path === 'configure') answer = { ...detail, setup: sent.at(-1)!.body.setup }
   return { ok: true, json: async () => answer }
@@ -49,7 +53,11 @@ let switched = (): void => {}
 let meetMascots = (_: unknown): void => {}
 const ctx = {
   effect: (run: () => () => void) => { disposers.push(run()) },
-  get: (name: string) => (name === 'sidebarRight' ? { openResource: (address: string) => { opened.push(address) } } : undefined),
+  get: (name: string) => ({
+    sidebarRight: { openResource: (address: string) => { opened.push(address) } },
+    sessions: { list: { getSnapshot: () => ({ ids: ['known'] }) } },
+    uiWorkspace: { openSession: (id: string) => { visited.push(id) } },
+  } as Record<string, unknown>)[name],
   inject: (names: string[], use: (side: unknown) => void) => { if (names.includes('pixelMascots')) meetMascots = (pixelMascots) => { use({ effect: ctx.effect, pixelMascots }) } },
   locale: { register: () => () => {}, bind: () => (key: Key) => en[key], getLocale: () => ({ active: language }), subscribe: (listener: () => void) => { switched = listener; return () => {} } },
   slots: {
@@ -81,7 +89,7 @@ afterEach(async () => { await act(async () => { root?.unmount() }); root = undef
 const turn = (...calls: string[]) => ({ turn: { data: { get: () => ({ calls }) } } })
 
 test('uses its own places in DSH and leaves the attachment strip alone', () => {
-  assert.deepEqual(Object.keys(views).sort(), ['conversation.chat.turnTail', 'conversation.input.dock', 'plugins.bundle.config', 'shell.overlay', 'sidebar.right.pane.tab'])
+  assert.deepEqual(Object.keys(views).sort(), ['conversation.chat.turnTail', 'conversation.input.dock', 'main', 'plugins.bundle.config', 'shell.overlay', 'sidebar.panellist', 'sidebar.right.pane.tab'])
   assert.equal(document.querySelectorAll(`style[data-plugin="${ID}"]`).length, 1)
 })
 
@@ -188,6 +196,33 @@ test('settings: connection, workflows, and a change is saved', async () => {
   await act(async () => { edit.value = 'comfyui:qwen.json'; edit.dispatchEvent(new window.Event('change', { bubbles: true })) })
   await settle()
   assert.match(JSON.stringify(saved), /editWorkflow.*comfyui:qwen\.json/)
+})
+
+test('library: by day, searched, opened, and deleted only after a second question', async () => {
+  const one = (n: number, more: Partial<ShelfImage>): ShelfImage => ({ id: `i${n}`, n, session: 'known', prompt: 'a fox', workflow: 'Built-in', width: 512, height: 512, ...more })
+  shelf = [one(1, { made: Date.UTC(2026, 11, 25, 12) }), one(2, { made: Date.UTC(2026, 11, 24, 12), prompt: 'an owl', session: 'deleted' }), one(3, { prompt: 'a red fox' })]
+  await render('main')
+  assert.deepEqual([...container.querySelectorAll('h2')].map((day) => day.textContent), ['Friday, December 25, 2026', 'Thursday, December 24, 2026', 'Earlier'])
+  assert.equal(container.querySelectorAll('[aria-label="Open the chat"]').length, 2)
+  await press('Open the chat')
+  assert.deepEqual(visited, ['known'])
+  await press('Open: an owl')
+  assert.ok(document.querySelector('.viewer'))
+  await press('Select: an owl')
+  await press('Select: a red fox')
+  await press('Delete')
+  assert.equal(sent.length, 0)
+  assert.match(container.textContent!, /Delete 2 for good\?/)
+  const search = container.querySelector('input')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(search, 'fox RED')
+    search.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+  // The owl is hidden now, so it is not deleted along with the rest.
+  assert.match(container.textContent!, /Delete 1 for good\?/)
+  await press('Delete for good')
+  assert.deepEqual(sent.at(-1), { path: 'discard', body: { images: ['i3'] } })
+  assert.match(container.textContent!, /Not deleted: 1\./)
 })
 
 test('unloading the plugin removes its styles', () => {

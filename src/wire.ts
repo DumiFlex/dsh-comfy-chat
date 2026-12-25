@@ -5,7 +5,8 @@ export const ROUTE = `/plugins/${ID}`
 /** Key under which a chat turn carries the ids of its tool calls. */
 export const TURN_KEY = 'comfyChat'
 
-export type Status = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
+/** gone: it was made, and its file was deleted since. */
+export type Status = 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'gone'
 export type GroupKind = 'generate' | 'upscale' | 'variation' | 'edit'
 export type ImageKind = GroupKind | 'source'
 
@@ -54,6 +55,15 @@ export interface SessionView {
   /** Whether edits follow instructions or repaint from a description. */
   editing: 'instruction' | 'description'
 }
+
+/** An image on the page that shows the images of every chat. */
+export interface ShelfImage extends Pick<ImageView, 'id' | 'n' | 'prompt' | 'change' | 'width' | 'height' | 'workflow' | 'model'> {
+  session: string
+  /** When it was finished, in milliseconds since 1970. Not known for images from before this was kept. */
+  made?: number
+}
+/** Newest first. Without images nothing changed since the revision that was asked about. */
+export interface ShelfView { revision: number; images?: ShelfImage[] }
 
 /** A part of a picture: its corner and size as parts of the picture's sides. */
 export interface Area { x: number; y: number; width: number; height: number }

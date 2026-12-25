@@ -77,6 +77,26 @@ export const CSS = `
 .dcc-overlay header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 0}
 .dcc-overlay .dcc-panel{flex:1;min-height:0}
 
+/* Same measures as DSH's own pages, so switching between them moves nothing. */
+.dcc-shelf{width:100%;height:100%;overflow:auto;scrollbar-gutter:stable;background:var(--dcc-base)}
+.dcc-shelf-page{display:flex;flex-direction:column;gap:16px;max-width:calc(960px + 2*clamp(24px,4vw,48px));margin:0 auto;padding:0 clamp(20px,4vw,48px) 48px}
+.dcc-shelf header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 16px;padding-top:28px}
+[data-platform=darwin] .dcc-shelf header{padding-top:calc(28px + var(--dsh-frame-top-clearance,0px))}
+.dcc-shelf h1{margin:0;font-size:20px;line-height:28px;font-weight:500}
+.dcc-shelf h2{margin:8px 0 10px;font-size:13px;line-height:20px;font-weight:500;color:var(--dcc-soft)}
+.dcc-shelf header input{flex:0 1 260px}
+.dcc-shelf .dcc-pick img{object-fit:cover}
+.dcc-shelf .dcc-views a{display:grid;place-items:center;width:26px;height:26px;border-radius:7px;color:inherit!important}
+.dcc-shelf .dcc-views a:hover{background:var(--dcc-fill)}
+.dcc-shelf-page>.dcc-btn{align-self:center}
+.dcc-shelf-bar{position:sticky;top:8px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 8px 8px 14px;border:1px solid var(--dcc-line);border-radius:12px;background:var(--dcc-base)}
+.dcc-shelf-bar>span{flex:1 1 200px;font-size:13px}
+.dcc-btn[data-danger]{border-color:var(--dcc-bad);color:var(--dcc-bad)}
+.dcc-mark{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:26px;height:26px;padding:0;border:2px solid var(--dcc-soft);border-radius:50%;background:var(--dcc-over);color:var(--dsw-alias-label-primary-foreground,#fff);cursor:pointer;opacity:0}
+.dcc-mark[aria-checked=true]{border-color:var(--dcc-accent);background:var(--dcc-accent)}
+.dcc-tile:hover .dcc-mark,.dcc-mark:focus-visible,.dcc-mark[aria-checked=true],.dcc-pick[aria-pressed]~.dcc-mark{opacity:1}
+@media(hover:none){.dcc-mark{opacity:1}}
+
 .dcc-settings h3:first-child,.dcc-settings section:first-child h3{margin-top:8px}
 .dcc-setting{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;padding:12px 0;border-top:1px solid var(--dcc-line)}
 .dcc-setting>div:first-child{flex:1 1 240px;min-width:0}
