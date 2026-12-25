@@ -67,7 +67,7 @@ In the browser, always with Clean Paste, Claude style and better sidebar turned 
 - On Windows with DSH 0.3.0-rc.3, ComfyUI 0.49.0, real image models and Claude as the chat model: making, upscaling, varying and editing images, marked areas, several models side by side, cancelling, and restarting DSH.
 - On Linux with DSH 0.3.0-rc.4, ComfyUI 0.50.0 and stand-ins for both models: the same, and two of the example workflows of [Wildcard Pipeline](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline).
 
-The DSH desktop app has not been tested yet.
+In the DSH desktop app on Windows, with the same real models: making, upscaling, varying and editing images, a marked area, the settings page, a paste with Clean Paste, and reloading.
 
 ## Development
 
