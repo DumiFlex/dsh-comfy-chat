@@ -23,11 +23,15 @@ let shelf: ShelfImage[] = []
 let presets: Preset[] = []
 const visited: string[] = []
 let detail: any
+/** What the address of a picture answers; the browser itself is not here to load it. */
+let picture: { status: number; error?: string } = { status: 200 }
+let looks = 0
 const sent: { path: string; body: any }[] = []
 const show = (next: Partial<SessionView>): void => { view = { revision: ++revision, groups: [], sources: [], picks: [], editing: 'description', can: { find: false, cutout: false, extend: false }, wishes: {}, presets: [], ...next } }
 globalThis.fetch = (async (address: string, init?: RequestInit) => {
   const path = address.slice(ROUTE.length + 1).split('?')[0]!
   let answer: unknown = { ...view, revision: ++revision }
+  if (path === 'image') { looks++; return { ok: picture.status === 200, status: picture.status, json: async () => picture, blob: async () => ({}) } }
   if (init !== undefined) sent.push({ path, body: JSON.parse(String(init.body)) })
   if (path === 'workflows') answer = [{ id: 'built-in', name: 'Built-in', source: 'built-in' }, { id: 'comfyui:qwen.json', name: 'qwen', source: 'comfyui' }]
   if (path === 'choices') answer = { models: [{ name: 'sdxl/anime.safetensors' }, { name: 'photo.safetensors', note: 'people' }], usual: 'photo.safetensors', drafts: false, check: true, presets: [{ id: 'p1', name: 'Oil', kind: 'style' }, { id: 'p2', name: 'Mia', kind: 'character' }] }
@@ -290,6 +294,39 @@ test('library: by day, searched, opened, and deleted only after a second questio
   await press('Delete for good')
   assert.deepEqual(sent.at(-1), { path: 'discard', body: { images: ['i3'] } })
   assert.match(container.textContent!, /Not deleted: 1\./)
+  await press('Close message')
+  assert.equal(container.querySelector('.dcc-error'), null)
+})
+
+test('pictures: a closed ComfyUI is not a deleted file, and they come back with it', async (t) => {
+  const reach = 'ComfyUI is not reachable at http://127.0.0.1:8188. Start ComfyUI, or change the address in the plugin settings.'
+  const fail = async (): Promise<void> => {
+    await act(async () => { for (const img of container.querySelectorAll('img')) img.dispatchEvent(new window.Event('error')) })
+    await settle()
+  }
+  const problems = () => [...container.querySelectorAll('.dcc-problem')].map((one) => one.textContent)
+  const one = (n: number): ShelfImage => ({ id: `i${n}`, n, session: 'known', prompt: 'a fox', workflow: 'Built-in' })
+  shelf = [one(1), one(2), one(3)]
+  picture = { status: 503, error: reach }
+  looks = 0
+  await render('main')
+  const real = globalThis.setTimeout
+  let later = (): void => {}
+  t.mock.method(globalThis, 'setTimeout', ((run: () => void, ms?: number) => { if (ms === 10_000) { later = run; return 0 } return real(run, ms) }) as never)
+  await fail()
+  assert.deepEqual(problems(), [reach, reach, reach])
+  assert.equal(looks, 1, 'one picture asks for all of them')
+  await act(async () => { later() })
+  await settle()
+  assert.equal(container.querySelectorAll('img').length, 0, 'still away')
+  picture = { status: 200 }
+  await act(async () => { later() })
+  await settle()
+  assert.deepEqual([problems(), container.querySelectorAll('img').length], [[], 3])
+  picture = { status: 404, error: 'ComfyUI no longer has this image file.' }
+  await fail()
+  assert.deepEqual(new Set(problems()), new Set([picture.error]))
+  picture = { status: 200 }
 })
 
 test('image menu: more like this, prompt, hide, and what an image cannot do is left out', async () => {

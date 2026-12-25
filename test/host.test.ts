@@ -293,6 +293,14 @@ test('addresses: other sites cannot press buttons, the browser gets images but n
     assert.deepEqual([both.status, both.headers['content-type'], both.text.slice(0, 2)], [200, 'application/zip', 'PK'])
     assert.equal((await ask('images?ids=nope')).status, 404)
     assert.equal((await ask('image?id=nope')).status, 404)
+    const picture = `image?id=${groups[0]!.images[0]!.id}`
+    fake.gone = true
+    assert.equal((await ask(picture)).status, 404, 'the file was deleted')
+    fake.gone = false
+    config.baseUrl = 'http://127.0.0.1:9'
+    const away = await ask(picture)
+    assert.deepEqual([away.status, /not reachable/.test(away.text)], [503, true], 'ComfyUI is only closed')
+    config.baseUrl = fake.url
     const picked = await ask('pick', { method: 'POST', headers: json, body: JSON.stringify({ session: 's', toggle: groups[0]!.images[0]!.id }) })
     assert.equal(JSON.parse(picked.text).picks.length, 1)
     const acted = await ask('act', { method: 'POST', headers: json, body: JSON.stringify({ session: 's', action: 'upscale' }) })
@@ -537,6 +545,8 @@ test('more like this: new images from the same settings, or the same seed with a
   const groups = studio.view('s').groups
   assert.deepEqual(groups.map(({ kind, callId, sources, change }) => [kind, callId, sources, change]), [['generate', 'c1', [], undefined], ['again', 'c1', [1], undefined], ['again', 'c1', [1], 'a red fox']])
   assert.deepEqual([images()[3]!.kind, images()[3]!.from], ['generate', undefined], 'a new image, not another version of the old one')
+  studio.wish('s', { count: 1 })
+  assert.equal((await studio.again('s', id, {})).numbers.length, 1, 'as many as set at the message box')
   const own = await studio.bring('s', 'me.png', 'me.png', png(64, 64))
   await assert.rejects(studio.again('s', own, {}), /not known how it was made/)
 })
