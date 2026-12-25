@@ -3,7 +3,7 @@
 
 import { activeSpecs, choicesOf, inputSpecs, isLink, isRecord, prune } from './graph.ts'
 import type { ApiWorkflow, ObjectInfo } from './types.ts'
-import type { Area, ModelChoice, Spot, SpotView, WorkflowKind, WorkflowSetup } from '../wire.ts'
+import type { Area, ModelChoice, PromptStyle, Spot, SpotView, WorkflowKind, WorkflowSetup } from '../wire.ts'
 
 export type SpotRef = [node: string, input: string]
 
@@ -27,6 +27,9 @@ export interface Analysis {
   options: SpotRef[]
   model?: SpotRef
   models?: Models
+  /** The user's own words for every prompt and every negative prompt. */
+  start?: string
+  avoid?: string
 }
 
 export interface Models { own: string; usual: string; allowed: ModelChoice[] }
@@ -219,7 +222,7 @@ export function analyze(full: ApiWorkflow, info: ObjectInfo, setup: WorkflowSetu
   const model = has(setup.model) ?? findModel(workflow, info, sampler)
 
   const kind: WorkflowKind = image === undefined ? (prompt === undefined ? 'other' : 'generate') : prompt === undefined ? 'upscale' : 'edit'
-  const result: Analysis = { workflow, kind, output, sampler, prompt, negative, image, pictures, sizes, size, sizeLinks, seeds: [...seeds.values()], options: [], model, models: model && modelsOf(workflow, info, model, setup) }
+  const result: Analysis = { workflow, kind, output, sampler, prompt, negative, image, pictures, sizes, size, sizeLinks, seeds: [...seeds.values()], options: [], model, models: model && modelsOf(workflow, info, model, setup), start: setup.start, avoid: setup.avoid }
   result.options = setup.options !== undefined
     ? setup.options.map(has).filter((ref): ref is SpotRef => ref !== undefined)
     : defaultOptions(result, info)
@@ -263,6 +266,26 @@ const MODEL_FILE = /\.(safetensors|ckpt|pt|pth|bin|gguf|sft|onnx)$/i
 
 /** A model file without its folder and ending, as people say it. */
 export const modelName = (file: string): string => file.replace(/^.*[\\/]/, '').replace(/\.(safetensors|ckpt|pt|pth|bin|gguf|sft)$/i, '')
+
+/** Models trained on picture tags, by the names their makers give them. */
+const TAGS = /illustrious|noob|animagine|(?<![a-z])(pony|wai(?!t))/i
+const SENTENCES = /flux|qwen|z.?image|krea|chroma|hidream|sd3|lumina|hunyuan/i
+/** Only a guess from the file and its folder; the user can say otherwise. */
+export const styleOf = (file: string | undefined): PromptStyle | undefined =>
+  file === undefined ? undefined : TAGS.test(file) ? 'tags' : SENTENCES.test(file) ? 'sentences' : undefined
+
+/** Whether a prompt is a list of short tags rather than sentences. */
+export function looksTagged(prompt: string): boolean {
+  const pieces = prompt.split(',').map((piece) => piece.trim()).filter(Boolean)
+  return pieces.length >= 3 && prompt.trim().split(/\s+/).length / pieces.length <= 3.5
+}
+
+/** Two parts of a prompt. A part that is already there is not said twice. */
+function joined(first: string | undefined, second: string): string {
+  const start = (first ?? '').trim().replace(/[\s,]+$/, '')
+  if (start === '' || second.toLowerCase().includes(start.toLowerCase())) return second
+  return second.trim() === '' ? start : `${start}, ${second}`
+}
 
 /** The model file someone means. Only models the user allowed for this workflow count. */
 export function chooseModel({ models }: Analysis, wanted: string | undefined, workflow: string): string | undefined {
@@ -347,11 +370,14 @@ export function fill(analysis: Analysis, values: Values, info: ObjectInfo, title
   const set = ([node, input]: SpotRef, value: unknown): void => { workflow[node]!.inputs[input] = value }
   if (values.prompt !== undefined) {
     if (analysis.prompt === undefined) throw new WorkflowError('This workflow has no place for a prompt. Choose it in the plugin settings.')
-    set(analysis.prompt, values.prompt)
+    set(analysis.prompt, joined(analysis.start, values.prompt))
   }
   const model = values.model ?? analysis.models?.usual
   if (model !== undefined && analysis.model !== undefined && model !== analysis.models?.own) set(analysis.model, checkOption('model', model, specOf(info, workflow, analysis.model)))
-  if (values.negative !== undefined && analysis.negative !== undefined) set(analysis.negative, values.negative)
+  if (analysis.negative !== undefined && (values.negative !== undefined || analysis.avoid !== undefined)) {
+    const [node, input] = analysis.negative
+    set(analysis.negative, joined(analysis.avoid ?? String(workflow[node]!.inputs[input] ?? ''), values.negative ?? ''))
+  }
   if (values.image !== undefined) {
     if (analysis.image === undefined) throw new WorkflowError('This workflow does not load an image.')
     for (const ref of analysis.pictures) set(ref, values.image)

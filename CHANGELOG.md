@@ -7,5 +7,8 @@
 - Workflows with their own prompt, such as ones that fill in wildcards, can run with it: ask to use the workflow's own prompt.
 - Edits use an edit model by themselves when your ComfyUI has one: FLUX 3 Klein or Qwen Image Edit 2511. You can also choose it in the settings.
 - With an edit workflow, a marked area is edited from close up, so small things get more detail.
+- The chat model reads your notes for a workflow before it writes the first prompt. It also writes the way the model wants to be asked, in tags or in sentences.
+- Under "Set up a workflow" you can set words that every image starts with or avoids. What you ask to avoid is now added to them instead of taking their place.
+- Ask for several different pictures at once, such as a fox, a cat and an owl. They appear side by side.
 - Open an image in DSH's own image viewer or in the sidebar, with a button for each. Labels, buttons and marks on images follow the colour theme.
 - Comfy Chat speaks all eight languages of DeepSeek Harness and follows its language setting: the images and their buttons, the edit panel, the settings page, its page under Plugins and the README.

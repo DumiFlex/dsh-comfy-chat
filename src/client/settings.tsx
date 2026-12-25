@@ -1,7 +1,7 @@
 // The plugin's page under Plugins. Every control saves by itself.
 
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { DEFAULTS, MAX_IMAGES, type Connection, type Settings, type Spot, type SpotView, type WorkflowDetail, type WorkflowSetup, type WorkflowSummary } from '../wire.ts'
+import { DEFAULTS, MAX_IMAGES, type Connection, type PromptStyle, type Settings, type Spot, type SpotView, type WorkflowDetail, type WorkflowSetup, type WorkflowSummary } from '../wire.ts'
 import { explain, workflowName, type Key, type Translate } from './locales.ts'
 import { call } from './store.ts'
 
@@ -234,6 +234,20 @@ function Setup({ workflows, refresh, t }: { workflows: WorkflowSummary[] | undef
               </label>
             ))}</div>
           </fieldset>
+          {(detail.setup.prompt ?? detail.found.prompt) !== undefined && <>
+            <Row title={t('set.style')} hint={t('set.styleHint')} id={`${ids}style`}>
+              <select id={`${ids}style`} value={detail.setup.style ?? ''} onChange={(event) => { save({ style: event.target.value === '' ? undefined : event.target.value as PromptStyle }) }}>
+                <option value="">{detail.style === undefined ? t('set.automatic') : t('set.styleAuto', { style: t(`set.style.${detail.style}`) })}</option>
+                {(['tags', 'sentences'] as const).map((style) => <option key={style} value={style}>{t(`set.style.${style}`)}</option>)}
+              </select>
+            </Row>
+            <Row title={t('set.start')} hint={t('set.startHint')} id={`${ids}start`}>
+              <TextBox id={`${ids}start`} rows={2} value={detail.setup.start ?? ''} onSave={(start) => { save({ start }) }} />
+            </Row>
+            {(detail.setup.negative ?? detail.found.negative) !== undefined && <Row title={t('set.avoid')} hint={t('set.avoidHint')} id={`${ids}avoid`}>
+              <TextBox id={`${ids}avoid`} rows={2} value={detail.setup.avoid ?? ''} onSave={(avoid) => { save({ avoid }) }} />
+            </Row>}
+          </>}
           <Row title={t('set.notes')} hint={t('set.notesHint')} id={`${ids}notes`}>
             <TextBox id={`${ids}notes`} rows={3} value={detail.setup.notes ?? ''} onSave={(notes) => { save({ notes }) }} />
           </Row>
