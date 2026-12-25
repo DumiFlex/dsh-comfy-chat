@@ -107,7 +107,7 @@ export function markedPrompt(id: string, change: string, add: boolean, { x, y, w
   const bbox = [edge(y, height), edge(x, width), edge(y + height, -height), edge(x + width, -width)]
   const what = add
     ? `Add something new to <ref_image_0>, only inside the box <obj_1>: ${wish}. It fits completely inside <obj_1>, with matching light, shadows and style.`
-    : `Edit <ref_image_0> only inside the box <obj_1>: ${wish}.`
+    : `Edit <ref_image_0> only inside the box <obj_1>: ${wish}. Match the light, shadows and style.`
   return `${what} Keep all other parts of the image completely unchanged. ${JSON.stringify([{ id: 'obj_1', bbox, desc: change.trim() }])}`
 }
 
