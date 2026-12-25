@@ -592,7 +592,7 @@ export class Studio {
     const { workflow, values: before } = item.recipe!
     const loaded = await this.#library.load(workflow)
     const { analysis } = loaded
-    const plans = Array.from({ length: sameSeed ? 1 : this.#settings().imagesPerRequest }, (): Plan => {
+    const plans = Array.from({ length: sameSeed ? 1 : session.wishes?.count ?? this.#settings().imagesPerRequest }, (): Plan => {
       const values: Values = { ...before, prompt: prompt ?? before.prompt, seed: sameSeed ? before.seed : randomInt(2 ** 32) }
       const size = pickSize(values, analysis.size)
       return { presets: item.presets, workflow: jobOf(loaded, values), recipe: { workflow, values }, name: loaded.name, prompt: values.prompt ?? '', draft: values.draft, model: values.model, shape: shapeOf(size) ?? analysis.size }

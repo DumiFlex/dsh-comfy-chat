@@ -3,7 +3,7 @@
 <p align="center">Crie, escolha, amplie e edite imagens com o seu próprio ComfyUI,<br>direto no chat do <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a>.</p>
 <p align="center"><a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/README.md">English</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/zh/README.md">中文</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/ja/README.md">日本語</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/es/README.md">Español</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/fr/README.md">Français</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/de/README.md">Deutsch</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/ru/README.md">Русский</a> · <b>Português</b></p>
 
-> Versão inicial, ainda não está no npm. Veja [o que foi testado](#o-que-foi-testado).
+> Versão inicial. Veja [o que foi testado](#o-que-foi-testado).
 
 ## Instalação
 
@@ -13,7 +13,7 @@ Você precisa de um [ComfyUI](https://github.com/comfyanonymous/ComfyUI) em exec
 npx @deepseek-ai/dsh plugin --profile web add dsh-comfy-chat
 ```
 
-Enquanto não estiver no npm, clone este repositório, execute `npm install` e informe o caminho da pasta no lugar do nome. Reinicie o DSH, abra **Plug-ins > Comfy Chat** e verifique o endereço do ComfyUI. A página mostra na hora se ele está conectado.
+Reinicie o DSH, abra **Plug-ins > Comfy Chat** e verifique o endereço do ComfyUI. A página mostra na hora se ele está conectado.
 
 ## Como usar
 

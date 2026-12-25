@@ -6,6 +6,7 @@ import { MAX_FILES, type ShelfImage } from '../wire.ts'
 import { Icon } from './icons.tsx'
 import { explain, type Translate } from './locales.ts'
 import { ImageMenu, save } from './menu.tsx'
+import { usePicture } from './picture.ts'
 import { downloadAllUrl, imageUrl, shelf, useShelf } from './store.ts'
 
 const STEP = 120
@@ -38,16 +39,16 @@ const still = (event: MouseEvent): void => { if (event.shiftKey) event.preventDe
 interface TileProps { image: ShelfImage; selected: boolean; selecting: boolean; t: Translate; visit?: () => void; show(image: ShelfImage): void; toggle(id: string, through: boolean): void }
 
 function Tile({ image, selected, selecting, t, visit, show, toggle }: TileProps): ReactNode {
-  const [broken, setBroken] = useState(false)
+  const { broken, problem, failed } = usePicture(imageUrl(image, true))
   const about = image.change ?? image.prompt
   const what = about === '' ? t('image', { n: image.n }) : about
   return (
     <div className="dcc-tile" data-picked={selected || undefined} style={{ '--dcc-ratio': 1 } as CSSProperties}>
       <button type="button" className="dcc-pick" title={what} aria-label={selecting ? t(selected ? 'shelf.unselect' : 'shelf.select', { what }) : t('shelf.open', { what })} aria-pressed={selecting ? selected : undefined}
         disabled={broken && !selecting} onMouseDown={still} onClick={(event) => { if (selecting || event.shiftKey) toggle(image.id, event.shiftKey); else show(image) }}>
-        {!broken && <img src={imageUrl(image, true)} alt="" loading="lazy" onError={() => { setBroken(true) }} />}
+        {!broken && <img src={imageUrl(image, true)} alt="" loading="lazy" onError={failed} />}
       </button>
-      {broken && <p className="dcc-problem">{t('gone')}</p>}
+      {problem !== undefined && <p className="dcc-problem" title={explain(problem, t)}>{explain(problem, t)}</p>}
       <div className="dcc-views">
         {visit !== undefined && <button type="button" aria-label={t('shelf.visit')} title={t('shelf.visit')} onClick={visit}><Icon name="chat" /></button>}
         {!broken && <ImageMenu image={image} choices={['copyImage', ...(image.prompt === '' ? [] : ['copyPrompt' as const]), 'download']} t={t} run={() => {}} failed={(message) => { shelf.fail(message) }} />}
@@ -148,7 +149,8 @@ export function Shelf({ t, language, visitor }: { t: Translate; language: string
             </div>
           </div>
         )}
-        {(error !== undefined || kept > 0) && <p className="dcc-error" role="alert"><span>{error !== undefined ? explain(error, t) : t('shelf.kept', { n: kept })}</span></p>}
+        {(error !== undefined || kept > 0) && <p className="dcc-error" role="alert"><span>{error !== undefined ? explain(error, t) : t('shelf.kept', { n: kept })}</span>
+          <button type="button" className="dcc-btn" data-quiet aria-label={t('dismiss')} title={t('dismiss')} onClick={() => { shelf.dismiss(); setKept(0) }}><Icon name="close" /></button></p>}
         {images === undefined ? <p className="dcc-hint">{t('loading')}</p> : found.length === 0 && <p className="dcc-hint">{t(images.length === 0 ? 'shelf.empty' : 'shelf.nothing')}</p>}
         {days.map(({ day, images: some }) => (
           <section key={day} aria-label={day}>

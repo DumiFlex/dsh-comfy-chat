@@ -3,7 +3,7 @@
 <p align="center">用你自己的 ComfyUI 生成、挑选、放大和编辑图片，<br>就在 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 的对话里。</p>
 <p align="center"><a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/README.md">English</a> · <b>中文</b> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/ja/README.md">日本語</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/es/README.md">Español</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/fr/README.md">Français</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/de/README.md">Deutsch</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/ru/README.md">Русский</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/pt/README.md">Português</a></p>
 
-> 早期版本，尚未发布到 npm。参见[已测试的内容](#已测试的内容)。
+> 早期版本。参见[已测试的内容](#已测试的内容)。
 
 ## 安装
 
@@ -13,7 +13,7 @@
 npx @deepseek-ai/dsh plugin --profile web add dsh-comfy-chat
 ```
 
-在发布到 npm 之前，请克隆本仓库，运行 `npm install`，并用文件夹路径代替名称。重启 DSH，然后打开 **插件 > Comfy Chat**，检查 ComfyUI 的地址。页面会立即显示是否已连接。
+重启 DSH，然后打开 **插件 > Comfy Chat**，检查 ComfyUI 的地址。页面会立即显示是否已连接。
 
 ## 使用
 

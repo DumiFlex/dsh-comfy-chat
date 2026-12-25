@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- When ComfyUI is closed, your pictures no longer claim to be deleted. They say that ComfyUI is not reachable, and come back by themselves once it runs again.
+- "More like this" makes as many images as you set at the message box for this chat.
+- Messages on the Images page can be closed.
+
 ## 0.1.0 — 2026-12-25
 
 - The first version: ask for images in the chat, pick the good ones, then upscale, vary or edit them with your own ComfyUI.
