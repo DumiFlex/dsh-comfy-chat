@@ -1,13 +1,14 @@
 // The images of every chat: starts jobs, follows them, remembers picks and
 // which image came from which. The only place that changes them.
 
+import { EDITOR_NAMES } from './editors.ts'
 import { randomInt, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { ComfyError, loadName, type Comfy, type ComfyEvent, type ComfyFile } from './comfy.ts'
 import { readJson, readPicture, writeJson } from './files.ts'
 import { BUILT_IN, type Library, type Loaded } from './library.ts'
 import type { ApiWorkflow } from './types.ts'
-import { canRepaint, chooseModel, closeUp, editWithMark, fill, optionNames, repaint, roundSize, upscaler, WorkflowError, type Values } from './workflow.ts'
+import { canRepaint, chooseModel, closeUp, editWithMark, fill, optionNames, repaint, roundSize, takesMark, upscaler, WorkflowError, type Analysis, type CloseUp, type Values } from './workflow.ts'
 import { MAX_IMAGES, type Area, type GroupKind, type GroupView, type ImageKind, type ImageView, type SessionView, type Settings, type Status } from '../wire.ts'
 
 /** Enough to make the same image again, or a changed one. */
@@ -50,6 +51,7 @@ const active = (item: Item): boolean => item.status === 'queued' || item.status 
 export class Studio {
   #comfy: Comfy
   #library: Library
+  #editor: string | undefined
   #settings: () => Settings
   #file: string
   #sessions = new Map<string, Session>()
@@ -125,11 +127,21 @@ export class Studio {
     return undefined
   }
 
+  /** A page is never kept waiting for ComfyUI: the next look has the answer. The list of nodes behind it is cached. */
+  #lookForEditor(): void {
+    void this.#library.editor().catch(() => undefined).then((editor) => {
+      if (editor === this.#editor) return
+      this.#editor = editor
+      this.#revision++
+    })
+  }
+
   // Reading
 
   view(sessionId: string): SessionView {
     const session = this.#sessions.get(sessionId)
-    const editing = this.#settings().editWorkflow === '' ? 'description' : 'instruction'
+    this.#lookForEditor()
+    const editing = this.#settings().editWorkflow !== '' ? 'instruction' : this.#editor === undefined ? 'description' : 'automatic'
     if (session === undefined) return { revision: this.#revision, groups: [], sources: [], picks: [], editing }
     const show = (item: Item): ImageView => {
       const live = this.#live.get(item.id)
@@ -258,39 +270,45 @@ export class Studio {
     const settings = this.#settings()
     const plans: Plan[] = []
     let repainted = false
+    const editor = await this.#library.editor()
     for (const [index, item] of items.entries()) {
       const request = requests[index]!
       const image = request.mask === undefined ? loadName(item.file!) : await this.#comfy.uploadMarked(request.mask, item.file!, `marked-${randomUUID().slice(0, 8)}.png`)
-      const wanted = request.workflow ?? settings.editWorkflow
+      const own = request.workflow === undefined && settings.editWorkflow === '' ? await this.#library.load(item.recipe?.workflow ?? (settings.generateWorkflow || BUILT_IN)).catch((error: unknown) => { if (editor === undefined) throw error; return undefined }) : undefined
+      const paintable = own !== undefined && own.analysis.prompt !== undefined && canRepaint(own.analysis)
+      // A mark says where, and new things in it are best drawn by the model that made the picture. Changes to a whole picture need a model that follows instructions.
+      const wanted = request.workflow ?? (settings.editWorkflow || (request.mask === undefined || !paintable ? editor ?? '' : ''))
       const seed = randomInt(2 ** 32)
+      const near = ({ size }: Analysis): CloseUp | undefined => (request.area !== undefined && item.width !== undefined && item.height !== undefined ? closeUp(request.area, item.width, item.height, pixelsOf(size)) : undefined)
       const shared = { name: '', prompt: request.change, change: request.change, from: item, shape: sizeOf(item) }
       if (wanted !== '') {
         const loaded = await this.#library.load(wanted)
         if (loaded.analysis.image === undefined || loaded.analysis.prompt === undefined) throw new WorkflowError(`The workflow "${loaded.name}" cannot edit: it needs a place for an image and one for text.`)
         const model = chooseModel(loaded.analysis, request.model, loaded.name)
-        const filled = fill(loaded.analysis, { model, prompt: request.change, image, seed, ...sameShape(item, loaded.analysis.size), options: request.options }, loaded.info, loaded.titles)
+        const part = takesMark(loaded.analysis) ? undefined : near(loaded.analysis)
+        const size = part === undefined ? sameShape(item, loaded.analysis.size) : { width: part.scaledWidth, height: part.scaledHeight }
+        const filled = fill(loaded.analysis, { model, prompt: request.change, image, seed, ...size, options: request.options }, loaded.info, loaded.titles)
         // An instruction like "make it night" does not describe the picture, so keep the old description with it.
-        plans.push({ ...shared, name: loaded.name, model, prompt: [item.prompt, request.change].filter(Boolean).join('. '), recipe: item.recipe, workflow: request.mask === undefined ? filled : editWithMark(loaded.analysis, filled, image) })
+        plans.push({ ...shared, name: loaded.name, model, prompt: [item.prompt, request.change].filter(Boolean).join('. '), recipe: item.recipe, workflow: request.mask === undefined ? filled : editWithMark(loaded.analysis, filled, image, part) })
         continue
       }
-      const loaded = await this.#library.load(item.recipe?.workflow ?? (settings.generateWorkflow || BUILT_IN))
+      if (own === undefined || !paintable) throw new WorkflowError('Your image workflow cannot repaint an existing picture. Choose an edit workflow in the plugin settings, under "Workflows".')
+      const loaded = own
       const { analysis, info, titles } = loaded
-      if (analysis.prompt === undefined || !canRepaint(analysis)) throw new WorkflowError('Your image workflow cannot repaint an existing picture. Choose an edit workflow in the plugin settings, under "Workflows".')
       // Inside a mark only the new content counts. For the whole picture the old description must stay.
       const prompt = request.mask !== undefined ? request.change : request.description ?? [request.change, item.prompt].filter(Boolean).join('. ')
       repainted ||= request.mask === undefined
-      const near = request.area !== undefined && item.width !== undefined && item.height !== undefined ? closeUp(request.area, item.width, item.height, pixelsOf(analysis.size)) : undefined
       const base: Partial<Values> = item.recipe?.workflow === loaded.id ? item.recipe.values : {}
       const model = request.model === undefined && base.model !== undefined ? base.model : chooseModel(analysis, request.model, loaded.name)
       const values: Values = { ...base, model, prompt, negative: without(base.negative, request.change), seed, options: { ...base.options, ...request.options } }
       plans.push({
         ...shared, name: loaded.name, model, recipe: { workflow: loaded.id, values: { ...values, prompt: request.mask === undefined ? prompt : item.prompt } },
         prompt: request.mask === undefined ? prompt : item.prompt,
-        workflow: repaint(analysis, fill(analysis, values, info, titles), { image, denoise: request.mask === undefined ? REPAINT_WHOLE : REPAINT_MARKED, masked: request.mask !== undefined, near, maxPixels: request.mask === undefined ? shrink(item, analysis.size) : undefined }),
+        workflow: repaint(analysis, fill(analysis, values, info, titles), { image, denoise: request.mask === undefined ? REPAINT_WHOLE : REPAINT_MARKED, masked: request.mask !== undefined, near: near(analysis), maxPixels: request.mask === undefined ? shrink(item, analysis.size) : undefined }),
       })
     }
     const started = await this.#start(session, { callId: callId ?? this.#home(session, items), kind: 'edit', change: requests[0]!.change, sources: items.map((item) => item.n) }, plans)
-    return repainted ? { ...started, note: 'No edit workflow is chosen in the plugin settings, so the picture is painted anew from the description. Colors rarely change this way: say that you tried the change, not that it worked, and that an edit workflow follows instructions better.' } : started
+    return repainted ? { ...started, note: `No edit workflow is chosen in the plugin settings, and ComfyUI has no complete set of files for an edit model the plugin knows (${EDITOR_NAMES}), so the picture is painted anew from the description. Colors rarely change this way: say that you tried the change, not that it worked, and that an edit model follows instructions better.` } : started
   }
 
   /** Runs a failed or cancelled image again, as it was. */

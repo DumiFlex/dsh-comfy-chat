@@ -51,8 +51,8 @@ export interface SessionView {
   /** Pictures the user brought along, which images were made from. */
   sources: ImageView[]
   picks: string[]
-  /** Whether editing goes through an instruction-following workflow or repaints from a description. */
-  editing: 'instruction' | 'description'
+  /** Whether edits follow instructions, repaint from a description, or do the second only in marked areas. */
+  editing: 'instruction' | 'description' | 'automatic'
 }
 
 /** A part of a picture: its corner and size as parts of the picture's sides. */
@@ -66,7 +66,7 @@ export type Action =
 
 export type WorkflowKind = 'generate' | 'edit' | 'upscale' | 'other'
 
-export interface WorkflowSummary { id: string; name: string; source: 'built-in' | 'comfyui' | 'imported' }
+export interface WorkflowSummary { id: string; name: string; source: 'built-in' | 'comfyui' | 'imported'; /** Only for built-in edit models: whether it does the edits when the user chose nothing. */ automatic?: boolean }
 
 /** A place in a workflow where a value goes: "node id.input name". */
 export type Spot = string

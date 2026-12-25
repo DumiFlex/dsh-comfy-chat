@@ -147,7 +147,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
         action: { type: 'string', enum: ['edit', 'upscale', 'vary'] },
         images: numbers,
         files: { type: 'array', items: { type: 'string' }, description: 'Paths of pictures the user attached (the stored copy named next to the picture) or that are in the chat\'s folder, when they are not numbered images.' },
-        change: { type: 'string', description: 'For "edit": what should be different, in English. Name the result, for example "the same scene at night under a full moon".' },
+        change: { type: 'string', description: 'For "edit": what should be different, in English, and what must stay. Name the result, for example "Make the wall blue. Keep the bicycle and the light as they are."' },
         description: { type: 'string', description: 'For "edit": the whole picture as it should look afterwards, written like a prompt for a new image. Leave out what no longer applies.' },
         strength: { type: 'string', enum: ['small', 'big'], description: 'For "vary": how different the new ones may be. Default small.' },
         count: { type: 'integer', minimum: 1, maximum: MAX_IMAGES, description: 'For "vary": how many of each. Default 2.' },
@@ -172,7 +172,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
       if (typeof args.change !== 'string' || args.change.trim() === '') throw new WorkflowError('Say what should change.')
       const id = typeof args.workflow === 'string' && args.workflow !== '' ? (await library.find(args.workflow)).id : undefined
       const known = ids.some((one) => studio.promptOf(session, one) !== '')
-      if (id === undefined && settings().editWorkflow === '' && known && (typeof args.description !== 'string' || args.description.trim() === '')) {
+      if (id === undefined && settings().editWorkflow === '' && known && await library.editor() === undefined && (typeof args.description !== 'string' || args.description.trim() === '')) {
         const fitting = await editors()
         throw new WorkflowError(`The user has not chosen an edit workflow. ${fitting === '' ? '' : `Workflows that change an image: ${fitting}. If one clearly fits, give its name as "workflow", and tell the user which one you used. `}Otherwise give "description", the whole picture as it should look afterwards.`)
       }
@@ -203,13 +203,14 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
     output,
     async execute(args, exec) {
       const chosen = settings().generateWorkflow || BUILT_IN
+      const editor = settings().editWorkflow || await library.editor()
       studio.knowsWorkflow(sessionIdOf(exec.agent))
       if (typeof args.workflow !== 'string' || args.workflow === '') {
         const [all, setups] = [await library.overview(), await library.setups()]
         const lines = all.filter((item) => item.problem === undefined).map((item) => {
           const note = setups[item.id]?.notes?.split('\n')[0]?.slice(0, 160)
           const models = setups[item.id]?.models ?? []
-          return `- ${item.name} (${USES[item.kind]}${item.id === chosen ? ', used now for new images' : ''})${note === undefined ? '' : `: ${note}`}${models.length === 0 ? '' : `\n  Models: ${models.map(describeModel).join('; ')}`}`
+          return `- ${item.name} (${USES[item.kind]}${item.id === chosen ? ', used now for new images' : ''}${item.id === editor ? ', used now for edits' : ''})${note === undefined ? '' : `: ${note}`}${models.length === 0 ? '' : `\n  Models: ${models.map(describeModel).join('; ')}`}`
         })
         const broken = all.filter((item) => item.problem !== undefined).map((item) => `- ${item.name}${item.id === chosen ? ' (chosen by the user for new images)' : ''}: ${item.problem}`)
         return { text: [...lines, ...(broken.length === 0 ? [] : ['Cannot run now, do not use:', ...broken])].join('\n') }

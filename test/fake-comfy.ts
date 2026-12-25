@@ -27,6 +27,7 @@ export interface FakeComfy {
   old?: boolean
   /** The files of finished images were deleted. */
   gone?: boolean
+  info: ObjectInfo
   finish(id: string): void
   close(): Promise<void>
 }
@@ -41,7 +42,7 @@ export async function fakeComfy(): Promise<FakeComfy> {
     if (url.pathname.startsWith('/api') === (fake.old === true)) return send({}, 404)
     const path = url.pathname.replace(/^\/api/, '')
     fake.requests.push({ path, headers: req.headers, body })
-    if (path === '/object_info') return send(objectInfo)
+    if (path === '/object_info') return send(fake.info)
     if (path === '/system_stats') return send({ system: { comfyui_version: '0.50.0' }, devices: [{ name: 'cuda:0 Test GPU : native' }] })
     if (path === '/userdata') return Object.keys(fake.saved).length === 0 ? send({}, 404) : send(Object.keys(fake.saved))
     if (path.startsWith('/userdata/')) {
@@ -64,9 +65,20 @@ export async function fakeComfy(): Promise<FakeComfy> {
   await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done) })
   const fake: FakeComfy = {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    jobs: [], saved: {}, history: {}, requests: [],
+    info: objectInfo, jobs: [], saved: {}, history: {}, requests: [],
     finish(id) { fake.history[id] = { status: { status_str: 'success' }, outputs: { 7: { images: [{ filename: `${id}.png`, subfolder: '', type: 'output' }] } } } },
     close: () => new Promise((done) => { server.closeAllConnections(); server.close(() => { done() }) }),
   }
   return fake
+}
+
+/** The same ComfyUI with these files in its model folders. */
+export function withFiles(files: { unet?: string[]; clip?: string[]; vae?: string[]; lora?: string[] }): ObjectInfo {
+  const info = structuredClone(objectInfo)
+  const put = (node: string, input: string, names: string[] = []): void => { info[node]!.input!.required![input] = [names] }
+  put('UNETLoader', 'unet_name', files.unet)
+  put('CLIPLoader', 'clip_name', files.clip)
+  put('VAELoader', 'vae_name', files.vae)
+  put('LoraLoaderModelOnly', 'lora_name', files.lora)
+  return info
 }

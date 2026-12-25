@@ -4,6 +4,7 @@
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ComfyError, type Comfy } from './comfy.ts'
+import { editors } from './editors.ts'
 import { readJson, writeJson } from './files.ts'
 import { graphToWorkflow, isApiWorkflow, isGraph, isRecord } from './graph.ts'
 import type { ApiWorkflow, ObjectInfo } from './types.ts'
@@ -30,14 +31,18 @@ export class Library {
   setups(): Promise<Record<string, WorkflowSetup>> { return this.#setups ??= readJson(join(this.#dir, 'setups.json'), {}) }
 
   async list(): Promise<WorkflowSummary[]> {
-    const [saved, files] = await Promise.all([this.#comfy.savedWorkflows(), readdir(this.#folder()).catch(() => [] as string[])])
+    const [saved, files, info] = await Promise.all([this.#comfy.savedWorkflows(), readdir(this.#folder()).catch(() => [] as string[]), this.#comfy.info().catch(() => ({}))])
     const name = (path: string): string => path.replace(/\.json$/i, '')
     return [
       { id: BUILT_IN, name: 'Built-in', source: 'built-in' },
+      ...editors(info).map(({ id, name }, index): WorkflowSummary => ({ id, name, source: 'built-in', automatic: index === 0 })),
       ...saved.sort().map((path): WorkflowSummary => ({ id: `comfyui:${path}`, name: name(path), source: 'comfyui' })),
       ...files.filter((file) => file.endsWith('.json')).sort().map((file): WorkflowSummary => ({ id: `imported:${file}`, name: name(file), source: 'imported' })),
     ]
   }
+
+  /** The edit model used when the user chose no edit workflow, if ComfyUI has one. */
+  async editor(): Promise<string | undefined> { return editors(await this.#comfy.info())[0]?.id }
 
   /** Finds a workflow by id, or by the name a person or the chat model used. */
   async find(wanted: string): Promise<WorkflowSummary> {
@@ -50,6 +55,8 @@ export class Library {
 
   async #read(id: string, info: ObjectInfo): Promise<{ full: ApiWorkflow; titles: Record<string, string> }> {
     if (id === BUILT_IN) return { full: starter(info, (await this.setups())[id]?.usualModel), titles: {} }
+    const editor = editors(info).find((one) => one.id === id)
+    if (editor !== undefined) return { full: editor.workflow, titles: {} }
     let raw: unknown
     if (id.startsWith('comfyui:')) {
       try { raw = await this.#comfy.savedWorkflow(id.slice(8)) } catch (error) {

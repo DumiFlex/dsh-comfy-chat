@@ -39,7 +39,14 @@ The plugin finds the prompt, negative prompt, size, seed and source picture by i
 
 Workflows that need a model file you don't have are left out of what the chat model can use, and it is told which file is missing.
 
-An edit model such as Qwen Image Edit or FLUX Kontext follows instructions much better than the automatic way, which repaints the picture from a description with the model that made it. That way is fine for a new mood or for adding something in a marked area, and poor at "the same, but the wall is blue".
+**Editing works best with an edit model**, which follows instructions such as "make the wall blue". If you choose no workflow for edits, the plugin looks at what your ComfyUI has:
+
+| Edit model | Files it needs in ComfyUI |
+|---|---|
+| FLUX 3 Klein (first choice) | the distilled model, the Qwen3-VL 4B text encoder and the FLUX.2 VAE |
+| Qwen Image Edit 2511 | the model, the Qwen2.5-VL 7B text encoder and the Qwen Image VAE; much faster with the 4-step Lightning LoRA |
+
+It never downloads anything. Without a complete set it repaints the picture from a description with the model that made it. That is fine for a new mood, and poor at "the same, but the wall is blue". Marked areas are repainted that way too, unless you choose an edit workflow.
 
 ## Settings
 
@@ -47,7 +54,7 @@ An edit model such as Qwen Image Edit or FLUX Kontext follows instructions much 
 |---|---|---|
 | Address | `http://127.0.0.1:8188` | As seen from the computer DSH runs on |
 | API key name | empty | Name of a DSH credential or environment variable, for a ComfyUI behind a login |
-| New images, Edit, Upscale, Variations | automatic | Which workflow each one runs |
+| New images, Edit, Upscale, Variations | automatic | Which workflow each one runs. For edits, automatic means an edit model if you have one |
 | Images per request | 4 | When you do not say how many |
 | Show images to the chat model | when you ask for it | Or always, or never |
 | Live previews | on | |

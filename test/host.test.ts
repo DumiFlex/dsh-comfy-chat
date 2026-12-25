@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
 import { Comfy, readHistory } from '../src/host/comfy.ts'
 import { readSettings } from '../src/host/config.ts'
+import { editors } from '../src/host/editors.ts'
 import { readPicture } from '../src/host/files.ts'
 import { Library, safeName } from '../src/host/library.ts'
 import { registerNotice } from '../src/host/notice.ts'
@@ -16,7 +17,7 @@ import { Studio, without } from '../src/host/studio.ts'
 import { makeTools, readSource } from '../src/host/tools.ts'
 import { ROUTE, type SessionView } from '../src/wire.ts'
 import { starter } from '../src/host/workflow.ts'
-import { fakeComfy, objectInfo, png, type FakeComfy } from './fake-comfy.ts'
+import { fakeComfy, objectInfo, png, withFiles, type FakeComfy } from './fake-comfy.ts'
 
 let fake: FakeComfy
 let dir: string
@@ -308,7 +309,7 @@ test('edit: a deleted file is named, and the description of the whole picture ta
   await assert.rejects(tool('comfy_edit').execute({ action: 'edit', images: [1], change: 'make the wall blue' }, exec()), /Otherwise give "description"/)
   const made = await tool('comfy_edit').execute({ action: 'edit', images: [1], change: 'make the wall blue', description: 'a cabin with a blue wall' }, exec()) as { text: string }
   assert.equal(fake.jobs.at(-1)!.workflow['2']!.inputs.text, 'a cabin with a blue wall')
-  assert.match(made.text, /No edit workflow is chosen.*These could do it: "change"\. .*Only the user can change/)
+  assert.match(made.text, /No edit workflow is chosen.*no complete set of files.*These could do it: "change"\. .*Only the user can change/)
   fake.gone = true
   await assert.rejects(tool('comfy_edit').execute({ action: 'upscale', images: [1] }, exec()), /file of image 1 was deleted/)
 })
@@ -319,4 +320,49 @@ test('the saved image is kept, not a preview made on the way, and old unwanted w
   assert.equal(job.files[0]!.filename, 'image.png')
   assert.equal(without('blurry, full moon, text', 'a moon over the sea'), 'blurry, text')
   assert.equal(without(undefined, 'a moon'), undefined)
+})
+
+const FLUX = { unet: ['flux3\\flux3-image-klein-base-int8.safetensors', 'flux3\\flux3-image-klein-fp8.safetensors'], clip: ['clip_l.safetensors', 'qwen3vl_4b_fp8.safetensors'], vae: ['flux2-vae.safetensors'] }
+const QWEN = { unet: ['qwen_image_edit_2511_fp8mixed.safetensors'], clip: ['qwen_2.5_vl_7b_fp8_scaled.safetensors'], vae: ['qwen_image_vae.safetensors'] }
+
+test('edit models: only complete ones that this ComfyUI can run are offered, the best first', () => {
+  const names = (info: Parameters<typeof editors>[0]) => editors(info).map(({ name }) => name)
+  assert.deepEqual(names(objectInfo), [])
+  assert.deepEqual(names({}), [])
+  assert.deepEqual(names(withFiles({ ...FLUX, vae: [] })), [])
+  assert.deepEqual(names(withFiles({ ...FLUX, unet: [FLUX.unet[0]!] })), [], 'the base model needs other settings')
+  const both = withFiles({ unet: [...QWEN.unet, ...FLUX.unet], clip: [...QWEN.clip, ...FLUX.clip], vae: [...QWEN.vae, ...FLUX.vae] })
+  assert.deepEqual(names(both), ['FLUX 3 Klein', 'Qwen Image Edit 2511'])
+  assert.equal(editors(both)[0]!.workflow['3']!.inputs.unet_name, FLUX.unet[1])
+  const old = withFiles(FLUX)
+  old.CLIPLoader!.input!.required!.type = [['flux2']]
+  assert.deepEqual(names(old), [])
+  const qwen = (lora: string[]) => editors(withFiles({ ...QWEN, lora }))[0]!.workflow['14']!.inputs
+  assert.deepEqual([qwen([]).steps, qwen([]).cfg, qwen(['Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors']).steps], [20, 4, 4])
+})
+
+test('edit: an installed edit model does whole pictures by itself, marks are still repainted by the model that made the picture', async () => {
+  fake.info = withFiles(FLUX)
+  await studio.generate('s', 'c1', { prompt: 'a cabin with a yellow wall', count: 1 })
+  await finish(1)
+  studio.view('s')
+  await new Promise((done) => { setTimeout(done, 20) })
+  assert.equal(studio.view('s').editing, 'automatic')
+  const made = await tool('comfy_edit').execute({ action: 'edit', images: [1], change: 'Make the wall blue.' }, exec()) as { text: string }
+  const job = fake.jobs.at(-1)!.workflow
+  assert.deepEqual([job['6']!.inputs.text, job['3']!.class_type, /anew/.test(made.text)], ['Make the wall blue.', 'UNETLoader', false])
+  assert.equal(job['1']!.inputs.image, 'job-1.png [output]')
+  assert.equal(images().at(-1)!.workflow, 'FLUX 3 Klein')
+  const source = images()[0]!.id
+  const area = { x: 0.4, y: 0.4, width: 0.1, height: 0.1 }
+  await studio.edit('s', [{ source, change: 'a red door', mask: png(512, 512), area }])
+  assert.equal(fake.jobs.at(-1)!.workflow['1']!.class_type, 'CheckpointLoaderSimple')
+  await studio.edit('s', [{ source, change: 'Make the door red.', mask: png(512, 512), area, workflow: 'edit:flux3-klein' }])
+  const close = fake.jobs.at(-1)!.workflow
+  const [scaled] = close['2']!.inputs.image as [string, number]
+  assert.equal(close[(close[scaled]!.inputs.image as [string, number])[0]]!.class_type, 'ImageCrop')
+  assert.equal(close[(close['21']!.inputs.images as [string, number])[0]]!.class_type, 'ImageCompositeMasked')
+  assert.match((await tool('comfy_workflows').execute({}, exec()) as { text: string }).text, /- FLUX 3 Klein \(changes an existing image, used now for edits\)/)
+  config.editWorkflow = 'edit:flux3-klein'
+  assert.equal(studio.view('s').editing, 'instruction')
 })
