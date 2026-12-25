@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { DEFAULTS, MAX_IMAGES, type Connection, type Settings, type Spot, type SpotView, type WorkflowDetail, type WorkflowSetup, type WorkflowSummary } from '../wire.ts'
-import type { Key, Translate } from './locales.ts'
+import { explain, workflowName, type Key, type Translate } from './locales.ts'
 import { call } from './store.ts'
 
 export interface Form {
@@ -60,7 +60,7 @@ export function SettingsPage({ form, t }: { form: Form; t: Translate }): ReactNo
   const status = connection === undefined ? t('set.addressHint')
     : connection === 'testing' ? t('set.testing')
       : connection.ok ? <span className="dcc-good">{[t('set.connected', { workflows: connection.workflows ?? 0 }), connection.version === undefined ? '' : `ComfyUI ${connection.version}`, connection.device ?? ''].filter(Boolean).join(' · ')}</span>
-        : <span className="dcc-bad" role="alert">{connection.message}</span>
+        : <span className="dcc-bad" role="alert">{explain(connection.message ?? '', t)}</span>
 
   const editor = workflows?.find((item) => item.automatic === true)
   const choose = (key: 'generateWorkflow' | 'upscaleWorkflow' | 'variationWorkflow' | 'editWorkflow', title: Key, about: Key): ReactNode => (
@@ -82,7 +82,7 @@ export function SettingsPage({ form, t }: { form: Form; t: Translate }): ReactNo
           <TextBox id={`${ids}key`} value={settings.apiKeyEnv} disabled={locked} placeholder="COMFYUI_API_KEY" onSave={(value) => { set('apiKeyEnv', value.trim()) }} />
         </Row>
         <Row title={t('set.free')} hint={freed ?? t('set.freeHint')}>
-          <button type="button" className="dcc-btn" onClick={() => { void call('free', {}).then(() => { setFreed(t('set.freed')) }, (error: Error) => { setFreed(error.message) }) }}>{t('set.free')}</button>
+          <button type="button" className="dcc-btn" onClick={() => { void call('free', {}).then(() => { setFreed(t('set.freed')) }, (error: Error) => { setFreed(explain(error.message, t)) }) }}>{t('set.free')}</button>
         </Row>
       </section>
       <section>
@@ -194,7 +194,7 @@ function Setup({ workflows, refresh, t }: { workflows: WorkflowSummary[] | undef
       <Row title={t('set.choose')} hint={t('set.setupHint')} id={`${ids}which`}>
         <select id={`${ids}which`} value={chosen} onChange={(event) => { setChosen(event.target.value) }}>
           <option value="">–</option>
-          {(workflows ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          {(workflows ?? []).map((item) => <option key={item.id} value={item.id}>{workflowName(item.name, t)}</option>)}
         </select>
         <button type="button" className="dcc-btn" onClick={() => { file.current?.click() }}>{t('set.import')}</button>
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={(event) => {
@@ -203,7 +203,7 @@ function Setup({ workflows, refresh, t }: { workflows: WorkflowSummary[] | undef
           if (picked !== undefined) load(picked)
         }} />
       </Row>
-      {error !== undefined && <p className="dcc-bad" role="alert">{error}</p>}
+      {error !== undefined && <p className="dcc-bad" role="alert">{explain(error, t)}</p>}
       {detail !== undefined && (
         <div className="dcc-setup">
           <p className="dcc-hint">{t(`use.${detail.kind}`)}</p>

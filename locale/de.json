@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Comfy Chat",
+    "description": "Bilder mit dem eigenen ComfyUI erzeugen, auswählen, hochskalieren und bearbeiten, direkt im Chat.",
+    "detail": "docs/de/README.md"
+  }
+}

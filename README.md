@@ -1,8 +1,8 @@
-<p align="center"><img src="icon.svg" width="72" alt=""></p>
+<p align="center"><img src="https://raw.githubusercontent.com/DumiFlex/dsh-comfy-chat/main/icon.svg" width="72" alt=""></p>
 <h1 align="center">dsh-comfy-chat</h1>
 <p align="center">Make, pick, upscale and edit images with your own ComfyUI,<br>right in the <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> chat.</p>
+<p align="center"><b>English</b> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/zh/README.md">中文</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/ja/README.md">日本語</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/es/README.md">Español</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/fr/README.md">Français</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/de/README.md">Deutsch</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/ru/README.md">Русский</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/pt/README.md">Português</a></p>
 
-> [!NOTE]
 > Early version, not on npm yet. See [what has been tested](#what-has-been-tested).
 
 ## Install
@@ -13,7 +13,7 @@ You need a running [ComfyUI](https://github.com/comfyanonymous/ComfyUI) with at 
 npx @deepseek-ai/dsh plugin --profile web add dsh-comfy-chat
 ```
 
-Until it is on npm, clone this repository, run `npm install`, and give the folder's path in place of the name. Restart DSH, then open **Plugins > dsh-comfy-chat** and check the ComfyUI address. The page says at once whether it is connected.
+Until it is on npm, clone this repository, run `npm install`, and give the folder's path in place of the name. Restart DSH, then open **Plugins > Comfy Chat** and check the ComfyUI address. The page says at once whether it is connected.
 
 ## Use
 
@@ -65,6 +65,7 @@ It never downloads anything. Without a complete set it repaints the picture from
 - Images are saved in `dsh-comfy-chat` in ComfyUI's output folder, whatever folder the workflow uses in ComfyUI. If you delete them there, the chat can no longer show them.
 - The plugin only reads pictures that are attached in DSH or inside the chat's folder.
 - It leaves DSH's attachments and drafts alone and is made to work next to [Clean Paste](https://github.com/DumiFlex/dsh-clean-paste), Claude style and better sidebar.
+- It speaks all eight languages of DSH and follows its language setting. What a ComfyUI node reports stays in the words of that node.
 - Images only for now: no video or audio.
 
 ## What has been tested
@@ -78,6 +79,6 @@ In the DSH desktop app on Windows, with the same real models: making, upscaling,
 
 ## Development
 
-`npm install`, then `npm run check` builds, checks types and runs the tests. Work happens on `dev`; pull request titles follow [Conventional Commits](https://www.conventionalcommits.org), and merging `dev` into `main` prepares a release. The design is described in [docs](docs/superpowers/specs/2026-12-25-dsh-comfy-chat-design.md).
+`npm install`, then `npm run check` builds, checks types and runs the tests. Work happens on `dev`; pull request titles follow [Conventional Commits](https://www.conventionalcommits.org), and merging `dev` into `main` prepares a release. The design is described in [docs](https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/superpowers/specs/2026-12-25-dsh-comfy-chat-design.md).
 
-Inspired by [dsh-comfyui](https://github.com/fandc520/dsh-comfyui). [MIT license](LICENSE).
+Inspired by [dsh-comfyui](https://github.com/fandc520/dsh-comfyui). [MIT license](https://github.com/DumiFlex/dsh-comfy-chat/blob/main/LICENSE).

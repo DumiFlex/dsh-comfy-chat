@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import { afterEach, test } from 'node:test'
 import { JSDOM } from 'jsdom'
 import type { ReactNode } from 'react'
-import { en, zh } from '../src/client/locales.ts'
+import { dictionaries, en, explain, translator, type Key } from '../src/client/locales.ts'
 import { DEFAULTS, ID, ROUTE, type ImageView, type SessionView } from '../src/wire.ts'
 
 const require = createRequire(import.meta.url)
@@ -29,7 +29,11 @@ globalThis.fetch = (async (address: string, init?: RequestInit) => {
 }) as unknown as typeof fetch
 
 const { act, createElement } = require('react') as typeof import('react')
+const { createPortal } = require('react-dom') as typeof import('react-dom')
 const { createRoot } = require('react-dom/client') as typeof import('react-dom/client')
+
+// DSH's own image viewer, reduced to what this plugin hands it.
+const provided = (name: string): unknown => name === '@deepseek-ai/dsh-client-ui-primitives/client' ? { ImageLightbox: ({ src, alt }: { src: string; alt: string }) => createPortal(createElement('img', { className: 'viewer', src, alt }), document.body) } : require(name)
 
 const views: Record<string, (props: any) => ReactNode> = {}
 const disposers: (() => void)[] = []
@@ -49,7 +53,7 @@ const ctx = {
   uiConversation: { events: { register: () => {} } },
   configForms: { get: () => form },
 }
-;(window as any).__ModuleLoader__ = { load: ({ id, factory }: any) => { assert.equal(id, ID); factory(require).apply(ctx) } }
+;(window as any).__ModuleLoader__ = { load: ({ id, factory }: any) => { assert.equal(id, ID); factory(provided).apply(ctx) } }
 new Function(bundle)()
 
 let root: ReturnType<typeof createRoot> | undefined
@@ -75,10 +79,59 @@ test('uses its own places in DSH and leaves the attachment strip alone', () => {
   assert.equal(document.querySelectorAll(`style[data-plugin="${ID}"]`).length, 1)
 })
 
-test('every text exists in English and Chinese, with the same blanks', () => {
-  assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort())
+test('every text exists in every language of DSH, with the same blanks', () => {
+  assert.deepEqual(Object.keys(dictionaries), ['en', 'zh', 'ja', 'es', 'fr', 'de', 'ru', 'pt'])
   const blanks = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort()
-  for (const key of Object.keys(en) as (keyof typeof en)[]) assert.deepEqual(blanks(zh[key]), blanks(en[key]), key)
+  for (const [language, texts] of Object.entries(dictionaries)) {
+    assert.deepEqual(Object.keys(texts), Object.keys(en), language)
+    for (const key of Object.keys(en) as Key[]) assert.deepEqual(blanks(texts[key]), blanks(en[key]), `${language} ${key}`)
+  }
+})
+
+test('what the DSH side reports is shown in the language of the person', () => {
+  const t = translator((key) => dictionaries.de![key])
+  assert.equal(explain('ComfyUI is not reachable at http://127.0.0.1:8188. Start ComfyUI, or change the address in the plugin settings.', t),
+    'ComfyUI ist unter http://127.0.0.1:8188 nicht erreichbar. Starten Sie ComfyUI, oder ändern Sie die Adresse in den Einstellungen des Plugins.')
+  assert.equal(explain('ComfyUI did not accept the workflow.', t), 'ComfyUI hat den Workflow nicht angenommen.')
+  assert.equal(explain('ComfyUI did not accept the workflow. KSampler: steps too big', t), 'ComfyUI hat den Workflow nicht angenommen. KSampler: steps too big')
+  assert.equal(explain('KSampler: mat1 and mat2 must have the same dtype', t), 'KSampler: mat1 and mat2 must have the same dtype')
+})
+
+/** Sentences only the chat model gets to read. */
+const FOR_THE_MODEL = [
+  'The workflow "{}" has no model that can be changed.', '"{}" is not one of the models for "{}". Available: {}. The user can allow more under "Set up a workflow" in the plugin settings.',
+  '{} must be one of: {}.', '{} must be true or false.', '{} must be text.', 'This workflow has no option "{}". {}',
+  'No image is picked. Name the image numbers, or ask the user to pick images.', 'There are no images in this chat yet.', 'There is no image {} in this chat. The newest is image {}.', 'Image {} is {}.',
+  'The workflow "{}" has no place for a prompt.', 'The workflow "{}" has no saved prompt. Give one.', 'The workflow "{}" changes an existing picture. Choose one that makes new images in the plugin settings.',
+  'At most {} models at a time.', '{} is not a PNG, JPEG, WebP or GIF picture.',
+  'It has no adjustable options.', 'Its options are: {}.',
+  'This workflow cannot start from a picture, so these are new takes on the same prompt.',
+  'No edit workflow is chosen in the plugin settings, and ComfyUI has no complete set of files for an edit model the plugin knows ({}), so the picture is painted anew from the description. Colors rarely change this way: say that you tried the change, not that it worked, and that an edit model follows instructions better.',
+  // Answers to requests the plugin's own pages never make.
+  'Send JSON.', 'This is not JSON.', 'Unknown address.', 'Use GET or POST.', 'Unknown action.', 'Only imported workflows can be removed here.',
+  // Seen in place of an image, never as text.
+  'This image does not exist.', 'ComfyUI sent something that is not a picture.',
+]
+
+test('every problem the DSH side can report has a translation', () => {
+  const bare = (text: string): string => text.replace(/\$?\{(?:[^{}]|\{[^{}]*\})*\}/g, '{}')
+  const known = new Set([...Object.entries(en).filter(([key]) => key.startsWith('problem.')).map(([, text]) => bare(text)), ...FOR_THE_MODEL])
+  const missing: string[] = []
+  let seen = 0
+  for (const file of ['comfy', 'graph', 'editors', 'library', 'routes', 'studio', 'workflow']) {
+    const source = readFileSync(new URL(`../src/host/${file}.ts`, import.meta.url), 'utf8')
+    for (const [, line] of source.matchAll(/(?:new (?:WorkflowError|ComfyError|GraphError|Refused)\(|\.error = |'failed', |return )(.*)/g)) {
+      for (const [, plain, filled] of line!.matchAll(/'([A-Z][^']+ [^']+\.)'|`((?:[^`$]|\$\{[^`]*?\})+\.)`/g)) {
+        const text = bare(plain ?? filled!)
+        // Notes for the model start with what the user did.
+        if (/^The user/.test(text) || !/[a-z]{3}/.test(text)) continue
+        seen++
+        if (!known.has(text)) missing.push(`${file}.ts: ${text}`)
+      }
+    }
+  }
+  assert.ok(seen > 40, `only ${seen} found`)
+  assert.deepEqual(missing, [], 'add them to every file in src/client/locales as "problem.…", or to FOR_THE_MODEL when only the chat model reads them')
 })
 
 test('gallery: only this turn, with progress, failures and picking', async () => {
@@ -96,6 +149,8 @@ test('gallery: only this turn, with progress, failures and picking', async () =>
   await press('Try again')
   assert.deepEqual(sent.slice(-2).map(({ path, body }) => [path, body.image]), [['cancel', 'i3'], ['act', 'i4']])
   await press('Open image 1')
+  assert.deepEqual([opened, document.querySelector('.viewer')?.getAttribute('src')], [[], `${ROUTE}/image?id=i1`])
+  await press('Open image 1 in the sidebar')
   assert.deepEqual(opened, [`dsh-resource://${ID}/s${session}`])
 })
 

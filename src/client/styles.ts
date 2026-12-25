@@ -2,7 +2,7 @@
 // as Claude style recolour the plugin along with everything else.
 
 export const CSS = `
-.dcc{--dcc-ink:var(--dsw-alias-label-primary,#0f1115);--dcc-soft:var(--dsw-alias-label-secondary,#61666b);--dcc-line:var(--dsw-alias-border-l2,#8884);--dcc-fill:color-mix(in srgb,var(--dcc-ink) 8%,transparent);--dcc-base:var(--dsw-alias-bg-base,#fff);--dcc-accent:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary,#4176e6));--dcc-bad:var(--dsw-alias-state-error-primary,#d33);--dcc-good:var(--dsw-alias-state-success-primary,#2a8);color:var(--dcc-ink);font-size:14px;line-height:1.5;box-sizing:border-box}
+.dcc{--dcc-ink:var(--dsw-alias-label-primary,#0f1115);--dcc-soft:var(--dsw-alias-label-secondary,#61666b);--dcc-line:var(--dsw-alias-border-l2,#8884);--dcc-fill:color-mix(in srgb,var(--dcc-ink) 8%,transparent);--dcc-base:var(--dsw-alias-bg-base,#fff);--dcc-accent:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary,#4176e6));--dcc-bad:var(--dsw-alias-state-error-primary,#d33);--dcc-over:color-mix(in srgb,var(--dcc-base) 86%,transparent);--dcc-good:var(--dsw-alias-state-success-primary,#2a8);color:var(--dcc-ink);font-size:14px;line-height:1.5;box-sizing:border-box}
 .dcc *,.dcc *::before{box-sizing:border-box}
 .dcc :focus-visible{outline:2px solid var(--dcc-accent);outline-offset:2px}
 .dcc h3{margin:28px 0 6px;font-size:15px;font-weight:600}
@@ -10,7 +10,7 @@ export const CSS = `
 .dcc .dcc-hint{margin:0;font-size:13px;color:var(--dcc-soft)}
 .dcc-bad{color:var(--dcc-bad);overflow-wrap:anywhere}.dcc-good{color:var(--dcc-good)}
 .dcc-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 12px;border:1px solid var(--dcc-line);border-radius:9px;background:transparent;color:var(--dcc-ink);font:inherit;font-size:13px;font-weight:500;white-space:nowrap;text-decoration:none;cursor:pointer}
-.dcc a.dcc-btn{color:var(--dcc-ink)}
+.dcc a.dcc-btn{color:var(--dcc-ink)!important}
 .dcc-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,#8882)}
 .dcc-btn:disabled{opacity:.5;cursor:default}
 .dcc-btn[aria-pressed=true]{border-color:var(--dcc-accent);background:color-mix(in srgb,var(--dcc-accent) 14%,transparent)}
@@ -29,15 +29,17 @@ export const CSS = `
 .dcc-tile[data-status=queued] .dcc-pick{animation:dcc-wait 1.6s ease-in-out infinite alternate}
 @keyframes dcc-wait{to{opacity:.55}}
 .dcc-progress{position:absolute;left:0;bottom:0;height:3px;background:var(--dcc-accent);transition:width .3s}
-.dcc-badge,.dcc-check,.dcc-stop,.dcc-open{position:absolute;border-radius:7px;background:rgba(15,17,21,.78);color:#fff}
+.dcc-badge,.dcc-check,.dcc-stop,.dcc-views{position:absolute;border-radius:7px;background:var(--dcc-over);color:var(--dcc-ink)}
 .dcc-badge{left:8px;bottom:8px;max-width:calc(100% - 16px);padding:1px 8px;font-size:12px;pointer-events:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dcc-check,.dcc-stop,.dcc-open{top:8px;display:grid;place-items:center;width:26px;height:26px;padding:0;border:0}
+.dcc-check,.dcc-stop,.dcc-views button{top:8px;display:grid;place-items:center;width:26px;height:26px;padding:0;border:0}
 .dcc-check{right:8px;border-radius:50%;background:var(--dcc-accent);color:var(--dsw-alias-label-primary-foreground,#fff);pointer-events:none}
 .dcc-stop{right:8px;pointer-events:none;opacity:0}
 .dcc-tile:hover .dcc-stop,.dcc-pick:focus-visible~.dcc-stop{opacity:1}
-.dcc-open{left:8px;cursor:pointer;opacity:0}
-.dcc-tile:hover .dcc-open,.dcc-open:focus-visible,.dcc-pick:focus-visible~.dcc-open{opacity:1}
-@media(hover:none){.dcc-open,.dcc-stop{opacity:1}}
+.dcc-views{left:8px;top:8px;display:flex;opacity:0}
+.dcc-views button{border-radius:7px;background:transparent;color:inherit;cursor:pointer}
+.dcc-views button:hover{background:var(--dcc-fill)}
+.dcc-tile:hover .dcc-views,.dcc-views:focus-within,.dcc-pick:focus-visible~.dcc-views{opacity:1}
+@media(hover:none){.dcc-views,.dcc-stop{opacity:1}}
 .dcc-tile .dcc-problem{position:absolute;inset:10px 10px 74px;margin:0;font-size:12px;line-height:1.4;color:var(--dcc-soft);overflow:hidden;overflow-wrap:anywhere;pointer-events:none}
 .dcc-btn.dcc-retry{position:absolute;left:8px;bottom:36px;background:var(--dcc-base)}
 
@@ -47,7 +49,7 @@ export const CSS = `
 .dcc-thumbs{display:flex;gap:6px;flex:0 1 auto;min-width:36px;overflow-x:auto;scrollbar-width:none}
 .dcc-thumb{position:relative;flex:none;width:36px;height:36px;padding:0;border:0;border-radius:9px;overflow:hidden;background:var(--dcc-fill);cursor:pointer}
 .dcc-thumb img{display:block;width:100%;height:100%;object-fit:cover}
-.dcc-thumb span{position:absolute;right:2px;bottom:2px;min-width:14px;padding:0 3px;border-radius:4px;background:rgba(15,17,21,.78);color:#fff;font-size:10px;line-height:14px;text-align:center}
+.dcc-thumb span{position:absolute;right:2px;bottom:2px;min-width:14px;padding:0 3px;border-radius:4px;background:var(--dcc-over);color:var(--dcc-ink);font-size:10px;line-height:14px;text-align:center}
 .dcc-count{flex:1 1 auto;color:var(--dcc-soft);font-size:13px;white-space:nowrap}
 .dcc-tray .dcc-actions{flex:none;flex-wrap:nowrap}
 .dcc-error{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;color:var(--dcc-bad);overflow-wrap:anywhere}
