@@ -185,7 +185,6 @@ function Setup({ workflows, refresh, t }: { workflows: WorkflowSummary[] | undef
     )
   }
   const allowed = new Set(detail?.setup.options ?? detail?.found.options)
-  const reserved = new Set([detail?.setup.prompt ?? detail?.found.prompt, detail?.setup.negative ?? detail?.found.negative, detail?.setup.model ?? detail?.found.model])
   const changed = detail !== undefined && Object.values(detail.setup).some((value) => value !== undefined)
 
   return (
@@ -222,7 +221,7 @@ function Setup({ workflows, refresh, t }: { workflows: WorkflowSummary[] | undef
           {detail.models !== undefined && <Models key={detail.id} models={detail.models} setup={detail.setup} save={save} t={t} />}
           <fieldset className="dcc-options">
             <legend>{t('set.options')}</legend>
-            {detail.spots.filter((one) => one.type !== 'image' && !reserved.has(one.spot)).map((one) => (
+            <div className="dcc-list">{detail.spots.filter((one) => one.type !== 'image' && (one.handled !== true || allowed.has(one.spot))).map((one) => (
               <label key={one.spot}>
                 <input type="checkbox" checked={allowed.has(one.spot)} onChange={(event) => {
                   const next = new Set(allowed)
@@ -232,7 +231,7 @@ function Setup({ workflows, refresh, t }: { workflows: WorkflowSummary[] | undef
                 }} />
                 <span>{one.label}</span><small>{brief(one.value)}</small>
               </label>
-            ))}
+            ))}</div>
           </fieldset>
           <Row title={t('set.notes')} hint={t('set.notesHint')} id={`${ids}notes`}>
             <TextBox id={`${ids}notes`} rows={3} value={detail.setup.notes ?? ''} onSave={(notes) => { save({ notes }) }} />
@@ -258,6 +257,7 @@ function Models({ models, setup, save, t }: { models: NonNullable<WorkflowDetail
     <>
       <fieldset className="dcc-options">
         <legend>{t('set.models')}</legend>
+        <div className="dcc-list">
         <p className="dcc-hint">{t('set.modelsHint')}</p>
         {models.all.length > 12 && <input type="text" value={search} placeholder={t('set.modelFilter')} aria-label={t('set.modelFilter')} onChange={(event) => { setSearch(event.target.value) }} />}
         {shown.map((name) => (
@@ -274,6 +274,7 @@ function Models({ models, setup, save, t }: { models: NonNullable<WorkflowDetail
             {ticked.has(name) && <TextBox value={ticked.get(name) ?? ''} label={t('set.modelNote', { name })} placeholder={t('set.modelNoteExample')} onSave={(note) => { store(new Map(ticked).set(name, note)) }} />}
           </div>
         ))}
+        </div>
       </fieldset>
       <Row title={t('set.usual')} id={`${id}usual`}>
         <select id={`${id}usual`} value={setup.usualModel ?? ''} onChange={(event) => { save({ usualModel: event.target.value }) }}>

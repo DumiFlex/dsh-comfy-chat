@@ -292,14 +292,15 @@ export function optionNames({ options }: Analysis, titles: Record<string, string
 }
 
 /** Every value a person could want to adjust, for the settings page. */
-export function spotsOf(workflow: ApiWorkflow, info: ObjectInfo, titles: Record<string, string>): SpotView[] {
+export function spotsOf({ workflow, prompt, negative, model, sizes, seeds }: Analysis, info: ObjectInfo, titles: Record<string, string>): SpotView[] {
   const out: SpotView[] = []
+  const own = new Set([prompt, negative, model, ...seeds, ...sizes.flatMap(({ width, height }) => [width, height])].flatMap((ref) => (ref === undefined ? [] : [spotOf(ref)])))
   for (const [id, node] of Object.entries(workflow)) {
     for (const [name, spec] of activeSpecs(info, node)) {
       const type = typeOf(spec)
       const value = node.inputs[name]
       if (type === undefined || value === undefined || isLink(value) || optionsOf(spec).hidden === true) continue
-      out.push({ spot: spotOf([id, name]), label: `${titles[id] ?? node.class_type}: ${name}`, type, value })
+      out.push({ spot: spotOf([id, name]), label: `${titles[id] ?? node.class_type}: ${name}`, type, value, handled: own.has(spotOf([id, name])) || name === 'batch_size' || name === 'filename_prefix' || undefined })
     }
   }
   return out

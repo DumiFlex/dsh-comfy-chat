@@ -87,8 +87,11 @@ export const CSS = `
 .dcc-switch::before{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
 .dcc-switch:checked{background:var(--dcc-accent)}.dcc-switch:checked::before{transform:translateX(16px)}.dcc-switch:disabled{opacity:.5}
 .dcc-setup{padding:12px 0 4px}
-.dcc-options{display:flex;flex-direction:column;gap:2px;max-height:260px;margin:12px 0;padding:8px 12px;overflow-y:auto;border:1px solid var(--dcc-line);border-radius:9px}
-.dcc-options legend{padding:0 4px;font-weight:500}
+.dcc-options{min-width:0;margin:12px 0;padding:4px 0;border:1px solid var(--dcc-line);border-radius:9px}
+/* A shadow at an edge while there is more behind it: the first two layers move with the list and cover it at the end. */
+.dcc-list{display:flex;flex-direction:column;gap:2px;max-height:420px;padding:4px 12px;overflow-y:auto;background:linear-gradient(var(--dcc-base) 40%,transparent) top/100% 36px no-repeat local,linear-gradient(transparent,var(--dcc-base) 60%) bottom/100% 36px no-repeat local,linear-gradient(color-mix(in srgb,var(--dcc-ink) 18%,transparent),transparent) top/100% 10px no-repeat scroll,linear-gradient(transparent,color-mix(in srgb,var(--dcc-ink) 18%,transparent)) bottom/100% 10px no-repeat scroll}
+.dcc-list>*{flex:none}
+.dcc-options legend{margin-left:8px;padding:0 4px;font-weight:500}
 .dcc-options label{display:flex;align-items:baseline;gap:8px;min-width:0}.dcc-options span{overflow-wrap:anywhere}.dcc-options small{margin-left:auto;color:var(--dcc-soft);text-align:right;overflow-wrap:anywhere}
 .dcc-model{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}.dcc-model input[type=text]{min-height:30px;width:240px;font-size:13px}
 .dcc-options input{accent-color:var(--dcc-accent)}

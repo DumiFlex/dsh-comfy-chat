@@ -67,7 +67,7 @@ export interface WorkflowSummary { id: string; name: string; source: 'built-in' 
 
 /** A place in a workflow where a value goes: "node id.input name". */
 export type Spot = string
-export interface SpotView { spot: Spot; label: string; type: 'text' | 'number' | 'choice' | 'switch' | 'image'; value: unknown }
+export interface SpotView { spot: Spot; label: string; type: 'text' | 'number' | 'choice' | 'switch' | 'image'; value: unknown; /** The plugin sets this one itself. */ handled?: boolean }
 
 export interface ModelChoice { name: string; note?: string }
 

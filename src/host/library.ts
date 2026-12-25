@@ -86,7 +86,7 @@ export class Library {
         output: auto.output, model: auto.model && spotOf(auto.model), options: auto.options.map(spotOf), size: auto.size,
       },
       models: modelChoices(analysis, info),
-      spots: spotsOf(analysis.workflow, info, titles),
+      spots: spotsOf(analysis, info, titles),
       outputs: outputsOf(full, info).map((node) => ({ id: node, label: `${titles[node] ?? full[node]!.class_type} (${node})` })),
     }
   }

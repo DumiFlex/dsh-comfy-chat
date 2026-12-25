@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { graphToWorkflow } from '../src/host/graph.ts'
-import { analyze, canRepaint, editWithMark, chooseModel, fill, optionNames, repaint, spotOf, starter, upscaler } from '../src/host/workflow.ts'
+import { analyze, canRepaint, editWithMark, chooseModel, fill, optionNames, spotsOf, repaint, spotOf, starter, upscaler } from '../src/host/workflow.ts'
 import type { ApiWorkflow } from '../src/host/types.ts'
 import { objectInfo as info } from './fake-comfy.ts'
 
@@ -85,6 +85,11 @@ test('analysis: what the user chose in the settings wins, and a spot that is gon
   assert.equal(spotOf(analyze(workflow, info, { prompt: '3.text' }).prompt!), '3.text')
   assert.equal(spotOf(analyze(workflow, info, { prompt: '99.text' }).prompt!), '2.text')
   assert.deepEqual([...optionNames(analyze(workflow, info, { options: ['5.sampler_name'] })).keys()], ['sampler_name'])
+})
+
+test('settings: values the plugin sets by itself are marked, so they are not offered to the chat model', () => {
+  const left = spotsOf(textToImage(), info, {}).filter((spot) => spot.handled !== true).map((spot) => spot.spot)
+  assert.deepEqual(left, ['5.steps', '5.cfg', '5.sampler_name', '5.scheduler', '5.denoise'])
 })
 
 test('fill: one image for each job, sizes in steps of 16, the saved workflow untouched', () => {
