@@ -74,3 +74,16 @@ const WHERE: Record<Side, string> = { wide: 'on the left and right side', tall: 
 /** The new room is gray until the edit model fills it. Said as what has to go, both edit models do it without a seam. */
 export const extendPrompt = (side: Side): string =>
   `Replace the plain gray areas ${WHERE[side]} of the picture with a natural continuation of the scene. The gray must be gone completely. Keep everything else exactly as it is.`
+
+/**
+ * Room on all four sides looks like a frame to FLUX 3 Klein: it enlarges the
+ * picture into it or leaves it gray. Qwen fills it well, so it goes first here.
+ * Without Qwen the sides come first, and then up and down.
+ */
+export function extension(side: Side, installed: string[]): { editor: string; steps: Side[] } | undefined {
+  const [first] = installed
+  if (first === undefined) return undefined
+  if (side !== 'around') return { editor: first, steps: [side] }
+  const frames = installed.find((id) => id === 'edit:qwen-2511')
+  return frames === undefined ? { editor: first, steps: ['wide', 'tall'] } : { editor: frames, steps: [side] }
+}

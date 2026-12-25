@@ -800,9 +800,36 @@ test('extend: the new part is drawn by the edit model, the picture itself stays 
   assert.deepEqual([scaled.inputs.width, scaled.inputs.height], [768, 512])
   const made = images().at(-1)!
   assert.deepEqual([made.kind, made.width, made.height, made.from, made.prompt], ['extend', 768, 512, source, 'a cabin'])
+})
+
+test('extend on all sides: Qwen does it at once, FLUX 3 Klein first the sides, then up and down', async () => {
+  const pads = (job: Record<string, { class_type: string; inputs: Record<string, unknown> }>) => Object.entries(job).filter(([, node]) => node.class_type === 'ImagePadForOutpaint')
+  fake.info = withTools(withFiles(FLUX), {})
+  await studio.generate('s', 'c1', { prompt: 'a cabin', count: 1 })
+  await finish(1)
+  const source = images()[0]!.id
   await studio.extend('s', source, 'around')
-  const around = Object.values(fake.jobs.at(-1)!.workflow).find((node) => node.class_type === 'ImagePadForOutpaint')!.inputs
-  assert.deepEqual([around.left, around.top], [80, 80])
+  const job = fake.jobs.at(-1)!.workflow
+  const last = pads(job).find(([, { inputs }]) => inputs.top !== 0)!
+  const first = pads(job).find(([, { inputs }]) => inputs.left !== 0)!
+  assert.deepEqual([pads(job).length, first[1].inputs.left, first[1].inputs.top, last[1].inputs.left, last[1].inputs.top], [2, 128, 0, 0, 128])
+  // The second step starts from the finished first one, and only the second is saved.
+  const before = job[(last[1].inputs.image as [string, number])[0]]!
+  assert.deepEqual([before.class_type, before.inputs.destination], ['ImageCompositeMasked', [first[0], 0]])
+  assert.equal(Object.values(job).filter((node) => node.class_type === 'SaveImage').length, 1)
+  const texts = Object.values(job).filter((node) => node.class_type === 'CLIPTextEncode').map((node) => String(node.inputs.text))
+  assert.ok(texts.some((text) => /left and right/.test(text)) && texts.some((text) => /top and bottom/.test(text)))
+  // Every link leads somewhere.
+  for (const node of Object.values(job)) for (const value of Object.values(node.inputs)) if (Array.isArray(value)) assert.ok(job[String(value[0])], String(value[0]))
+  assert.deepEqual([images().at(-1)!.width, images().at(-1)!.height], [768, 768])
+
+  const both = Object.fromEntries((['unet', 'clip', 'vae'] as const).map((key) => [key, [...FLUX[key], ...QWEN[key]]])) as unknown as typeof FLUX
+  fake.info = withTools(withFiles(both), {})
+  await comfy.info(true)
+  await studio.extend('s', source, 'around')
+  assert.deepEqual([pads(fake.jobs.at(-1)!.workflow).map(([, { inputs }]) => [inputs.left, inputs.top]), images().at(-1)!.workflow], [[[80, 80]], 'Qwen Image Edit 2511'])
+  await studio.extend('s', source, 'wide')
+  assert.equal(images().at(-1)!.workflow, 'FLUX 3 Klein')
   fake.info = objectInfo
   await comfy.info(true)
   await assert.rejects(studio.extend('s', source, 'tall'), /edit model/)
