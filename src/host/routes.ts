@@ -2,7 +2,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
-import type { Comfy } from './comfy.ts'
+import { ComfyError, type Comfy } from './comfy.ts'
 import { service } from './dsh.ts'
 import { readPicture, zip } from './files.ts'
 import { isRecord } from './graph.ts'
@@ -48,6 +48,9 @@ async function readBody(req: IncomingMessage): Promise<any> {
   }
   try { return JSON.parse(Buffer.concat(parts).toString('utf8')) } catch { throw new Refused(400, 'This is not JSON.') }
 }
+
+/** The browser tries a picture again later when ComfyUI is away (503), and not when the file is gone (404). */
+const statusOf = (error: unknown): number => (error instanceof Refused ? error.status : !(error instanceof ComfyError) ? 422 : error.status === 404 ? 404 : error.status === undefined || error.status === 401 || error.status === 403 || error.status >= 500 ? 503 : 422)
 
 export async function handle(ctx: Context, { comfy, studio, library, presets, previews }: RouteContext, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const json = (body: unknown, status = 200): void => {
@@ -115,7 +118,7 @@ export async function handle(ctx: Context, { comfy, studio, library, presets, pr
     }
   } catch (error) {
     if (res.headersSent) { res.destroy(); return }
-    json({ error: error instanceof Error ? error.message : String(error) }, error instanceof Refused ? error.status : 422)
+    json({ error: error instanceof Error ? error.message : String(error) }, statusOf(error))
   }
 }
 

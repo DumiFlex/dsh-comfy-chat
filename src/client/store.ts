@@ -206,6 +206,7 @@ class Shelf {
   }
 
   fail(error: string): void { this.#set({ error }) }
+  dismiss(): void { this.#set({ error: undefined }) }
 
   /** Returns how many files had to stay, or undefined when it stopped early. */
   async discard(images: string[], left: (count: number) => void): Promise<number | undefined> {

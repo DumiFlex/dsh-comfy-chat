@@ -3,7 +3,7 @@
 <p align="center">Make, pick, upscale and edit images with your own ComfyUI,<br>right in the <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> chat.</p>
 <p align="center"><b>English</b> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/zh/README.md">中文</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/ja/README.md">日本語</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/es/README.md">Español</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/fr/README.md">Français</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/de/README.md">Deutsch</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/ru/README.md">Русский</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/pt/README.md">Português</a></p>
 
-> Early version, not on npm yet. See [what has been tested](#what-has-been-tested).
+> Early version. See [what has been tested](#what-has-been-tested).
 
 ## Install
 
@@ -13,7 +13,7 @@ You need a running [ComfyUI](https://github.com/comfyanonymous/ComfyUI) with at 
 npx @deepseek-ai/dsh plugin --profile web add dsh-comfy-chat
 ```
 
-Until it is on npm, clone this repository, run `npm install`, and give the folder's path in place of the name. Restart DSH, then open **Plugins > Comfy Chat** and check the ComfyUI address. The page says at once whether it is connected.
+Restart DSH, then open **Plugins > Comfy Chat** and check the ComfyUI address. The page says at once whether it is connected.
 
 ## Use
 

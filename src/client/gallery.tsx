@@ -6,6 +6,7 @@ import { TURN_KEY, type GroupView, type ImageView } from '../wire.ts'
 import { Icon } from './icons.tsx'
 import { explain, type Translate } from './locales.ts'
 import { ImageMenu, type Choice } from './menu.tsx'
+import { usePicture } from './picture.ts'
 import { allImages, counterpart, imageUrl, reveal, short, useChat } from './store.ts'
 
 export interface GalleryProps {
@@ -57,7 +58,6 @@ const ratioOf = (image: ImageView): number => Math.min(2.6, Math.max(0.6, (image
 
 function Tile({ image, picked, session, t, open, compare }: { compare: boolean; image: ImageView; picked: boolean; session: string; t: Translate; open: GalleryProps['open'] }): ReactNode {
   const { chat, view } = useChat(session)
-  const [broken, setBroken] = useState<string>()
   const [large, setLarge] = useState(false)
   // DSH's viewer moves the focus whenever this function changes.
   const shrink = useCallback(() => { setLarge(false) }, [])
@@ -65,7 +65,9 @@ function Tile({ image, picked, session, t, open, compare }: { compare: boolean; 
   const making = image.status === 'queued' || image.status === 'running'
   const done = image.status === 'done'
   const source = done || image.preview !== undefined ? imageUrl(image, true) : undefined
-  const problem = image.status === 'gone' ? t('gone') : broken !== undefined && broken === source && done ? t('gone') : image.error && explain(image.error, t)
+  const picture = usePicture(done ? source : undefined)
+  const wrong = picture.problem ?? image.error
+  const problem = image.status === 'gone' ? t('gone') : wrong && explain(wrong, t)
   const label = making ? t('cancel', { n }) : done ? t(picked ? 'unpick' : 'pick', { n }) : `${t('image', { n })}, ${t(image.status as 'failed' | 'cancelled' | 'gone')}`
   const press = (): void => { void (making ? chat.cancel(image.id) : chat.pick(image.id)) }
   const other = done ? counterpart(allImages(view), image) : undefined
@@ -79,7 +81,7 @@ function Tile({ image, picked, session, t, open, compare }: { compare: boolean; 
   return (
     <div className="dcc-tile" data-hidden={image.hidden} data-status={image.status} data-picked={picked || undefined} style={{ '--dcc-ratio': ratioOf(image) } as CSSProperties}>
       <button type="button" className="dcc-pick" aria-label={label} title={label} aria-pressed={done ? picked : undefined} disabled={!making && !done} onClick={press}>
-        {source !== undefined && problem === undefined && <img src={source} alt="" loading="lazy" onError={() => { setBroken(source) }} />}
+        {source !== undefined && !picture.broken && problem === undefined && <img src={source} alt="" loading="lazy" onError={picture.failed} />}
         {image.status === 'running' && <span className="dcc-progress" style={{ width: `${(image.progress ?? 0) * 100}%` }} />}
       </button>
       {problem !== undefined && <p className="dcc-problem" title={problem}>{problem}</p>}
