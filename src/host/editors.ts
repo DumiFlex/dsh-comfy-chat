@@ -94,10 +94,15 @@ export const editors = (info: ObjectInfo): Editor[] => KNOWN.flatMap(([id, name,
 })
 export const isEditor = (id: string): boolean => KNOWN.some(([one]) => one === id)
 
+const INSET = 0.12
+
 /** The request for a marked area. FLUX 3 is trained on boxes: [top, left, bottom, right] in thousandths, written behind the prompt as its layout nodes do. */
 export function markedPrompt(id: string, change: string, { x, y, width, height }: Area): string {
   if (id !== 'edit:flux3-klein') return change
-  const bbox = [y, x, y + height, x + width].map((edge) => Math.min(1000, Math.max(0, Math.round(edge * 1000))))
+  // FLUX fills the box to its border, where the mark is soft and would fade things out. At the picture's own edges nothing fades.
+  const [across, down] = [width * INSET, height * INSET]
+  const near = (edge: number): boolean => edge < 0.01 || edge > 0.99
+  const bbox = [[y, down], [x, across], [y + height, -down], [x + width, -across]].map(([edge, inwards]) => Math.min(1000, Math.max(0, Math.round((near(edge!) ? edge! : edge! + inwards!) * 1000))))
   return `Edit <ref_image_0> only inside the box <obj_1>: ${change.trim().replace(/[.!]+$/, '')}. Anything new fits completely inside <obj_1>, with matching light, shadows and style. Keep all other parts of the image completely unchanged. ${JSON.stringify([{ id: 'obj_1', bbox, desc: change.trim() }])}`
 }
 

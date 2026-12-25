@@ -10,6 +10,7 @@ import { Comfy, readHistory } from '../src/host/comfy.ts'
 import { readSettings } from '../src/host/config.ts'
 import { editors } from '../src/host/editors.ts'
 import { readPicture } from '../src/host/files.ts'
+import { markedPrompt } from '../src/host/editors.ts'
 import { Library, safeName } from '../src/host/library.ts'
 import { registerNotice } from '../src/host/notice.ts'
 import { handle, hostAllowed } from '../src/host/routes.ts'
@@ -367,4 +368,14 @@ test('edit: an installed edit model does the edits by itself, and is told where 
   assert.match(said, /only inside the box <obj_1>: Make the door red\. /)
   // The part around the mark is 256 pixels wide and the mark sits in its middle: [top, left, bottom, right].
   assert.deepEqual(JSON.parse(said.slice(said.indexOf('[{')))[0].bbox.map((edge: number) => Math.round(edge / 100)), [4, 4, 6, 6])
+})
+
+test('the box for a mark is a little smaller than the mark, except at the edge of the picture', () => {
+  const box = (x: number, y: number, width: number, height: number): number[] => {
+    const text = markedPrompt('edit:flux3-klein', 'Add a cat.', { x, y, width, height })
+    return JSON.parse(text.slice(text.indexOf('[{')))[0].bbox
+  }
+  assert.deepEqual(box(0.4, 0.2, 0.5, 0.5), [260, 460, 640, 840])
+  assert.deepEqual(box(0, 0.2, 1, 0.8), [296, 0, 1000, 1000])
+  assert.equal(markedPrompt('edit:qwen-2511', 'Add a cat.', { x: 0, y: 0, width: 1, height: 1 }), 'Add a cat.')
 })
