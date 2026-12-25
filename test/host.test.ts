@@ -13,6 +13,7 @@ import { readPicture } from '../src/host/files.ts'
 import { markedPrompt } from '../src/host/editors.ts'
 import { Library, safeName } from '../src/host/library.ts'
 import { registerNotice } from '../src/host/notice.ts'
+import { formatFor, Previews } from '../src/host/previews.ts'
 import { handle, hostAllowed } from '../src/host/routes.ts'
 import { Studio, without } from '../src/host/studio.ts'
 import { makeTools, readSource } from '../src/host/tools.ts'
@@ -237,8 +238,29 @@ test('the model hears about clicks once, and an error there never breaks the cha
   assert.equal((await ask()).messages.length, 1)
 })
 
+test('small pictures are made once, in the fast format, and only as many are kept as fit', async () => {
+  const file = (name: string) => ({ filename: `${name}.png`, subfolder: '', type: 'output' })
+  const made = (): number => fake.requests.filter(({ search }) => search.includes('preview=')).length
+  const size = png(512, 512).length
+  const previews = new Previews(comfy, size * 2)
+  await Promise.all([previews.get('a', file('a')), previews.get('a', file('a'))])
+  assert.equal(made(), 1)
+  assert.match(fake.requests.at(-1)!.search, /preview=jpeg/)
+  await previews.get('b', file('b'))
+  await previews.get('a', file('a'))
+  await previews.get('c', file('c'))
+  assert.equal(made(), 3)
+  await previews.get('a', file('a'))
+  assert.equal(made(), 3)
+  await previews.get('b', file('b'))
+  assert.equal(made(), 4)
+  const seeThrough = png(8, 8)
+  seeThrough[25] = 6
+  assert.equal(formatFor(seeThrough), 'webp;82')
+})
+
 test('addresses: other sites cannot press buttons, the browser gets images but no ComfyUI address', async () => {
-  const server = createServer((req, res) => { void handle({ get: () => undefined } as never, { comfy, studio, library }, req, res) })
+  const server = createServer((req, res) => { void handle({ get: () => undefined } as never, { comfy, studio, library, previews: new Previews(comfy) }, req, res) })
   await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done) })
   const port = (server.address() as AddressInfo).port
   const ask = (path: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) => new Promise<{ status: number; headers: Record<string, unknown>; text: string }>((done, fail) => {

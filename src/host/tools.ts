@@ -120,7 +120,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
 
   return [{
     name: 'comfy_generate',
-    description: 'Make new images from a description with the user\'s ComfyUI. Use it whenever the user asks for a picture. Several images of one description are made by "count", several different pictures by "prompts", and several models by "models", not by several calls. For changes to an existing image use comfy_edit.',
+    description: 'Make new images from a description with the user\'s ComfyUI. Use it whenever the user asks for a picture. Several images of one description are made by "count", several different pictures by "prompts", and several models by "models", not by several calls. To change an image that is already there use comfy_edit, also when the user only names the change, such as "make it evening", "warmer" or "without the lamp": that is about the image they talked about last, not a new picture.',
     host: 'independent',
     parameters: {
       type: 'object',
@@ -165,7 +165,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
     },
   }, {
     name: 'comfy_edit',
-    description: 'Work on existing images: change something in them ("edit"), make them larger ("upscale"), or make similar ones ("vary"). Works on images from this chat by number, on the images the user picked, and on pictures the user attached.',
+    description: 'Work on existing images: change something in them ("edit"), make them larger ("upscale"), or make similar ones ("vary"). A short wish that only names a change, such as "make it evening", is an edit of the newest image. If the newest were made together and none is picked, ask which one. Works on images from this chat by number, on the images the user picked, and on pictures the user attached.',
     host: 'independent',
     parameters: {
       type: 'object',

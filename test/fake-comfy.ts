@@ -23,7 +23,7 @@ export interface FakeComfy {
   jobs: { id: string; workflow: ApiWorkflow }[]
   saved: Record<string, unknown>
   history: Record<string, unknown>
-  requests: { path: string; headers: IncomingMessage['headers']; body: string }[]
+  requests: { path: string; headers: IncomingMessage['headers']; body: string; search: string }[]
   /** Next answer to a new job, instead of taking it. */
   refuse?: object
   /** Answers only without the /api prefix, like very old versions. */
@@ -44,7 +44,7 @@ export async function fakeComfy(): Promise<FakeComfy> {
     const url = new URL(req.url!, 'http://x')
     if (!url.pathname.startsWith('/internal') && url.pathname.startsWith('/api') === (fake.old === true)) return send({}, 404)
     const path = url.pathname.replace(/^\/api/, '')
-    fake.requests.push({ path, headers: req.headers, body })
+    fake.requests.push({ path, headers: req.headers, body, search: url.search })
     if (path === '/object_info') return send(fake.info)
     if (path === '/system_stats') return send({ system: { comfyui_version: '0.50.0' }, devices: [{ name: 'cuda:0 Test GPU : native' }] })
     if (path === '/userdata') return Object.keys(fake.saved).length === 0 ? send({}, 404) : send(Object.keys(fake.saved))
