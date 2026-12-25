@@ -32,6 +32,7 @@ interface Item {
   workflow: string
   model?: string
   recipe?: Recipe
+  hidden?: boolean
   /** When it was finished, in milliseconds since 1970. */
   made?: number
   /** Marks a picture the user brought, so the same one is not added twice. */
@@ -169,7 +170,7 @@ export class Studio {
       const live = this.#live.get(item.id)
       return {
         id: item.id, n: item.n, kind: item.kind, from: item.from, status: item.status, error: item.error, prompt: item.prompt, change: item.change,
-        width: item.width, height: item.height, seed: item.kind === 'generate' ? item.recipe?.values.seed : undefined, workflow: item.workflow, model: item.model,
+        width: item.width, height: item.height, seed: item.kind === 'generate' ? item.recipe?.values.seed : undefined, workflow: item.workflow, model: item.model, again: canRepeat(item) || undefined, hidden: item.hidden,
         progress: item.status === 'running' ? live?.progress : undefined, preview: item.status === 'running' && live?.preview !== undefined ? live.previews : undefined,
       }
     }
@@ -243,6 +244,16 @@ export class Studio {
     const items = this.#sessions.get(sessionId)?.items ?? []
     return ids.flatMap((id) => items.find((item) => item.id === id)?.n ?? [])
   }
+
+  /** The finished file of an image from any chat, and what to call it. */
+  async download(itemId: string): Promise<{ name: string; bytes: Buffer } | undefined> {
+    const item = this.#locate(itemId)?.item
+    if (item?.file === undefined) return undefined
+    const bytes = await this.#comfy.bytes(item.file)
+    return { name: fileName(item, readPicture(bytes)?.mediaType ?? 'image/png'), bytes }
+  }
+
+  nameOf(itemId: string, mediaType: string): string { return fileName(this.#locate(itemId)!.item, mediaType) }
 
   promptOf(sessionId: string, id: string): string { return this.#sessions.get(sessionId)?.items.find((item) => item.id === id)?.prompt ?? '' }
 
@@ -371,6 +382,24 @@ export class Studio {
     return repainted ? { ...started, note: `No edit workflow is chosen in the plugin settings, and ComfyUI has no complete set of files for an edit model the plugin knows (${EDITOR_NAMES}), so the picture is painted anew from the description. Colors rarely change this way: say that you tried the change, not that it worked, and that an edit model follows instructions better.` } : started
   }
 
+  /** More images with the settings of this one, or this one with another prompt. */
+  async again(sessionId: string, id: string, { prompt, sameSeed = false }: { prompt?: string; sameSeed?: boolean }): Promise<Started> {
+    await this.ready
+    const session = this.#session(sessionId)
+    const item = session.items.find((one) => one.id === id)
+    if (item === undefined) throw new WorkflowError('This image is no longer in the chat.')
+    if (!canRepeat(item)) throw new WorkflowError('This image cannot be made again, because it is not known how it was made.')
+    const { workflow, values: before } = item.recipe!
+    const loaded = await this.#library.load(workflow)
+    const { analysis, info, titles } = loaded
+    const plans = Array.from({ length: sameSeed ? 1 : this.#settings().imagesPerRequest }, (): Plan => {
+      const values: Values = { ...before, prompt: prompt ?? before.prompt, seed: sameSeed ? before.seed : randomInt(2 ** 32) }
+      const size = pickSize(values, analysis.size)
+      return { workflow: fill(analysis, values, info, titles), recipe: { workflow, values }, name: loaded.name, prompt: values.prompt ?? '', model: values.model, shape: shapeOf(size) ?? analysis.size }
+    })
+    return this.#start(session, { callId: this.#home(session, [item]), kind: 'again', sources: [item.n], change: prompt }, plans)
+  }
+
   /** Runs a failed or cancelled image again, as it was. */
   async retry(sessionId: string, id: string): Promise<void> {
     await this.ready
@@ -430,7 +459,7 @@ export class Studio {
 
   async #start(session: Session, about: Omit<Group, 'id' | 'items'>, plans: Plan[]): Promise<Started> {
     const items = plans.map((plan): Item => ({
-      id: randomUUID(), n: session.next++, kind: about.kind, from: plan.from?.id, status: 'queued', prompt: plan.prompt, change: plan.change,
+      id: randomUUID(), n: session.next++, kind: about.kind === 'again' ? 'generate' : about.kind, from: plan.from?.id, status: 'queued', prompt: plan.prompt, change: plan.change,
       workflow: plan.name, model: plan.model, recipe: plan.recipe, job: plan.workflow, width: plan.shape?.[0], height: plan.shape?.[1],
     }))
     const group: Group = { id: randomUUID(), ...about, items: items.map((item) => item.id) }
@@ -478,6 +507,16 @@ export class Studio {
     if (toggle === null) session.picks = []
     else if (session.picks.includes(toggle)) session.picks = session.picks.filter((id) => id !== toggle)
     else if (session.items.some((item) => item.id === toggle && item.status === 'done')) session.picks = [...session.picks, toggle]
+    this.#changed(session)
+  }
+
+  /** Takes an image out of sight, or brings it back. Nothing is deleted. */
+  hide(sessionId: string, id: string): void {
+    const session = this.#session(sessionId)
+    const item = session.items.find((one) => one.id === id)
+    if (item === undefined) return
+    item.hidden = item.hidden === true ? undefined : true
+    session.picks = session.picks.filter((pick) => pick !== id)
     this.#changed(session)
   }
 
@@ -643,6 +682,17 @@ export function pickSize(request: { width?: number; height?: number }, own: [num
   if (width === undefined && height === undefined) return undefined
   const ratio = own === undefined ? 1 : own[0] / own[1]
   return { width: width ?? height! * ratio, height: height ?? width! / ratio }
+}
+
+/** An edit is made from another picture, so its recipe alone would not lead to it. */
+const canRepeat = (item: Item): boolean => item.recipe !== undefined && item.kind !== 'edit'
+
+const SMALL_WORDS = new Set('a an the of in on at with and or by for from to is are its his her their'.split(' '))
+const MADE = { generate: '', source: '', upscale: '-upscaled', variation: '-variation', edit: '-edited' }
+/** For example "red-bicycle-3-edited.png". */
+export function fileName({ prompt, n, kind }: Pick<Item, 'prompt' | 'n' | 'kind'>, mediaType: string): string {
+  const words = prompt.toLowerCase().normalize('NFC').split(/[^\p{L}\p{M}\p{N}]+/u).filter((word) => word !== '' && !SMALL_WORDS.has(word))
+  return `${words.slice(0, 4).join('-').slice(0, 40) || 'image'}-${n}${MADE[kind]}.${mediaType.slice(6).replace('jpeg', 'jpg')}`
 }
 
 const pixelsOf = (own: [number, number] | undefined): number => (own === undefined ? 1024 * 1024 : own[0] * own[1])

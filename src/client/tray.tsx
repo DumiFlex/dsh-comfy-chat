@@ -5,9 +5,9 @@ import { useState, type ReactNode } from 'react'
 import type { Action } from '../wire.ts'
 import { Icon } from './icons.tsx'
 import { explain, type Translate } from './locales.ts'
-import { allImages, imageUrl, reveal, useChat } from './store.ts'
+import { allImages, downloadAllUrl, imageUrl, reveal, useChat } from './store.ts'
 
-export function Tray({ sessionId, t, open }: { sessionId: string; t: Translate; open(session: string, image: string): void }): ReactNode {
+export function Tray({ sessionId, t, open }: { sessionId: string; t: Translate; open(session: string, image: string, other?: string): void }): ReactNode {
   const { view, error, busy, chat } = useChat(sessionId)
   const [choosing, setChoosing] = useState(false)
   const images = allImages(view)
@@ -48,6 +48,8 @@ export function Tray({ sessionId, t, open }: { sessionId: string; t: Translate; 
               <button type="button" className="dcc-btn" disabled={busy} title={t('upscale')} aria-label={t('upscale')} onClick={() => { run({ action: 'upscale' }) }}><Icon name="upscale" /><span>{t('upscale')}</span></button>
               <button type="button" className="dcc-btn" disabled={busy} title={t('variations')} aria-label={t('variations')} onClick={() => { setChoosing(true) }}><Icon name="vary" /><span>{t('variations')}</span></button>
               <button type="button" className="dcc-btn" disabled={busy} title={t('edit')} aria-label={t('edit')} onClick={() => { open(sessionId, picked.at(-1)!.id) }}><Icon name="edit" /><span>{t('edit')}</span></button>
+              {picked.length === 2 && <button type="button" className="dcc-btn" data-quiet title={t('menu.compare')} aria-label={t('menu.compare')} onClick={() => { open(sessionId, picked[0]!.id, picked[1]!.id) }}><Icon name="compare" /></button>}
+              <a className="dcc-btn" data-quiet href={downloadAllUrl(picked.map((image) => image.id))} download="" title={t('download')} aria-label={t('download')}><Icon name="download" /></a>
               <button type="button" className="dcc-btn" data-quiet aria-label={t('clear')} title={t('clear')} onClick={() => { void chat.pick(null) }}><Icon name="close" /></button>
             </div>
           )}

@@ -1,11 +1,11 @@
 // One image in large, with its versions and the edit form.
 
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import type { ImageView } from '../wire.ts'
 import { Icon } from './icons.tsx'
 import { explain, workflowName, type Translate } from './locales.ts'
 import { areaOf, maskOf, paint, type Stroke } from './mask.ts'
-import { allImages, downloadUrl, family, imageUrl, reveal, showImage, useChat, useShownImage } from './store.ts'
+import { allImages, counterpart, downloadUrl, family, imageUrl, reveal, showImage, useChat, useShownImage } from './store.ts'
 
 /** Marks have the accent colour of the theme that is on right now. */
 const accent = (canvas: HTMLElement): string => getComputedStyle(canvas).getPropertyValue('--dcc-accent').trim() || 'rgb(65, 118, 230)'
@@ -44,11 +44,61 @@ function Canvas({ image, strokes, marking, brush, onStroke, t }: { image: ImageV
   )
 }
 
+/** Two images on top of each other; the slider moves the edge between them. */
+function Compare({ image, other, images, session, t }: { image: ImageView; other: ImageView; images: ImageView[]; session: string; t: Translate }): ReactNode {
+  const [part, setPart] = useState(0.5)
+  const ratio = (image.width ?? 1) / (image.height ?? 1)
+  return (
+    <div className="dcc-form">
+      <div className="dcc-stage dcc-compare" style={{ aspectRatio: String(ratio), maxWidth: `calc(60vh * ${ratio})`, '--dcc-part': `${part * 100}%` } as CSSProperties}>
+        <img src={imageUrl(image, false)} alt={t('image', { n: image.n })} draggable={false} />
+        <img src={imageUrl(other, false)} alt={t('image', { n: other.n })} draggable={false} />
+        <span className="dcc-edge" />
+        <span className="dcc-badge">{image.n}</span>
+        <span className="dcc-badge" data-right>{other.n}</span>
+        <input type="range" min="0" max="1" step="0.01" value={part} aria-label={t('compare.slider', { n: other.n })} onChange={(event) => { setPart(Number(event.target.value)) }} />
+      </div>
+      <div className="dcc-actions">
+        <label className="dcc-with">{t('compare.with')}
+          <select value={other.id} onChange={(event) => { showImage(session, image.id, event.target.value) }}>
+            {images.filter((one) => one.status === 'done' && one !== image).map((one) => <option key={one.id} value={one.id}>{one.n} · {t(`kind.${one.kind}`)}</option>)}
+          </select>
+        </label>
+        <button type="button" className="dcc-btn" onClick={() => { showImage(session, image.id) }}>{t('compare.stop')}</button>
+      </div>
+    </div>
+  )
+}
+
+/** What the image was made from, to change and run again. */
+function Again({ image, session, t }: { image: ImageView; session: string; t: Translate }): ReactNode {
+  const { busy, chat } = useChat(session)
+  const [prompt, setPrompt] = useState(image.prompt)
+  const [sameSeed, setSameSeed] = useState(false)
+  const text = prompt.trim()
+  const run = async (): Promise<void> => {
+    const group = await chat.act({ action: 'again', image: image.id, ...(text === image.prompt ? {} : { prompt: text }), ...(sameSeed ? { sameSeed } : {}) })
+    const made = chat.state.view?.groups.find((one) => one.id === group)?.images[0]
+    if (made !== undefined) showImage(session, made.id)
+    reveal(group)
+  }
+  // The same words with the same seed would only give the same image.
+  const same = sameSeed && text === image.prompt
+  return (
+    <form className="dcc-form dcc-again" onSubmit={(event) => { event.preventDefault(); if (!busy && !same) void run() }}>
+      <label className="dcc-field"><span>{t('prompt')}</span><textarea rows={4} value={prompt} onChange={(event) => { setPrompt(event.target.value) }} /></label>
+      <label className="dcc-tick"><input type="checkbox" checked={sameSeed} onChange={(event) => { setSameSeed(event.target.checked) }} /><span>{t('again.seed')}</span></label>
+      <button type="submit" className="dcc-btn" disabled={busy || same || (text === '' && image.prompt !== '')}>{t('again.make')}</button>
+    </form>
+  )
+}
+
 export function ImagePanel({ session, t }: { session: string; t: Translate }): ReactNode {
   const { view, error, busy, chat } = useChat(session)
   const images = allImages(view)
   // After a reload nothing was opened yet: show the newest.
-  const id = useShownImage(session) ?? images.findLast((one) => one.status === 'done')?.id
+  const opened = useShownImage(session)
+  const id = opened?.image ?? images.findLast((one) => one.status === 'done')?.id
   const image = images.find((one) => one.id === id)
   const [strokes, setStrokes] = useState<Stroke[]>([])
   const [marking, setMarking] = useState(false)
@@ -80,10 +130,12 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
     reveal(group)
   }
 
+  const other = opened?.other === undefined ? undefined : images.find((one) => one.id === opened.other && one.status === 'done' && one !== image)
+  const partner = image.status === 'done' ? counterpart(images, image) : undefined
   const busyImage = image.status === 'queued' || image.status === 'running'
   return (
     <div className="dcc dcc-panel">
-      {image.status === 'done'
+      {other !== undefined && image.status === 'done' ? <Compare image={image} other={other} images={images} session={session} t={t} /> : image.status === 'done'
         ? <Canvas image={image} strokes={strokes} marking={marking} brush={brush} onStroke={(stroke) => { setStrokes((all) => [...all, stroke]) }} t={t} />
         : (
           <div className="dcc-stage" data-empty style={{ aspectRatio: '1' }}>
@@ -91,13 +143,14 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
             <span className="dcc-badge">{busyImage ? `${image.n} · ${image.status === 'queued' ? t('waiting') : `${Math.round((image.progress ?? 0) * 100)}%`}` : image.error !== undefined ? explain(image.error, t) : t(image.status as 'failed' | 'cancelled' | 'gone')}</span>
           </div>
         )}
-      {image.status === 'done' && (
+      {image.status === 'done' && other === undefined && (
         <form className="dcc-form" onSubmit={(event) => { event.preventDefault(); void apply() }}>
           <div className="dcc-actions">
             <button type="button" className="dcc-btn" aria-pressed={marking} onClick={() => { setMarking(!marking) }}><Icon name="edit" />{t(marking ? 'marking' : 'mark')}</button>
             {strokes.length > 0 && <button type="button" className="dcc-btn" onClick={() => { setStrokes((all) => all.slice(0, -1)) }}>{t('undo')}</button>}
             {strokes.length > 0 && <button type="button" className="dcc-btn" onClick={() => { setStrokes([]) }}>{t('wipe')}</button>}
-            <a className="dcc-btn" href={downloadUrl(image)} download={`image-${image.n}.png`}><Icon name="download" />{t('download')}</a>
+            <a className="dcc-btn" href={downloadUrl(image)} download=""><Icon name="download" />{t('download')}</a>
+            {partner !== undefined && <button type="button" className="dcc-btn" onClick={() => { showImage(session, image.id, partner.id) }}><Icon name="compare" />{t('menu.compare')}</button>}
           </div>
           {marking && (
             <>
@@ -140,6 +193,12 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
             ))}
           </div>
         </section>
+      )}
+      {image.again === true && other === undefined && (
+        <details>
+          <summary>{t('again.title')}</summary>
+          <Again key={image.id} image={image} session={session} t={t} />
+        </details>
       )}
       <details>
         <summary>{t('details')}</summary>

@@ -12,7 +12,9 @@ const require = createRequire(import.meta.url)
 const bundle = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
 const { window } = new JSDOM('<!doctype html><body><div id="root"></div></body>', { url: 'http://localhost/', pretendToBeVisual: true })
 const { document } = window
-Object.assign(globalThis, { window, document, requestAnimationFrame: window.requestAnimationFrame.bind(window), IS_REACT_ACT_ENVIRONMENT: true })
+// jsdom has no canvas; marks are not looked at here.
+window.HTMLCanvasElement.prototype.getContext = (() => null) as never
+Object.assign(globalThis, { window, document, getComputedStyle: window.getComputedStyle.bind(window), requestAnimationFrame: window.requestAnimationFrame.bind(window), IS_REACT_ACT_ENVIRONMENT: true })
 
 const image = (n: number, more: Partial<ImageView> = {}): ImageView => ({ id: `i${n}`, n, kind: 'generate', status: 'done', prompt: 'a fox', workflow: 'Built-in', width: 512, height: 512, ...more })
 let view: SessionView
@@ -40,7 +42,10 @@ const { createPortal } = require('react-dom') as typeof import('react-dom')
 const { createRoot } = require('react-dom/client') as typeof import('react-dom/client')
 
 // DSH's own image viewer, reduced to what this plugin hands it.
-const provided = (name: string): unknown => name === '@deepseek-ai/dsh-client-ui-primitives/client' ? { ImageLightbox: ({ src, alt }: { src: string; alt: string }) => createPortal(createElement('img', { className: 'viewer', src, alt }), document.body) } : require(name)
+const provided = (name: string): unknown => name === '@deepseek-ai/dsh-client-ui-primitives/client' ? {
+  ImageLightbox: ({ src, alt }: { src: string; alt: string }) => createPortal(createElement('img', { className: 'viewer', src, alt }), document.body),
+  Menu: ({ open, anchor, items, onSelect }: any) => createElement('span', {}, anchor, open && items.filter((item: any) => item.type === undefined).map((item: any) => createElement('button', { key: item.id, role: 'menuitem', onClick: () => { onSelect(item.id) } }, item.label))),
+} : require(name)
 
 const views: Record<string, (props: any) => ReactNode> = {}
 const disposers: (() => void)[] = []
@@ -223,6 +228,79 @@ test('library: by day, searched, opened, and deleted only after a second questio
   await press('Delete for good')
   assert.deepEqual(sent.at(-1), { path: 'discard', body: { images: ['i3'] } })
   assert.match(container.textContent!, /Not deleted: 1\./)
+})
+
+test('image menu: more like this, prompt, hide, and what an image cannot do is left out', async () => {
+  show({ groups: [{ id: 'g1', callId: 'mine', kind: 'generate', sources: [], images: [image(1, { again: true }), image(2), image(3, { hidden: true })] }] })
+  const copied: string[] = []
+  Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { copied.push(text) } } })
+  await render('conversation.chat.turnTail', turn('mine'))
+  const items = () => [...container.querySelectorAll('[role=menuitem]')].map((one) => one.textContent)
+  await press('More for image 1')
+  assert.deepEqual(items(), ['More like this', 'Edit', 'Compare', 'Copy image', 'Copy prompt', 'Download', 'Hide'])
+  await press('More like this')
+  assert.deepEqual(sent.at(-1), { path: 'act', body: { session: `s${session}`, action: 'again', image: 'i1' } })
+  await press('More for image 2')
+  assert.equal(items().includes('More like this'), false)
+  await press('Copy prompt')
+  assert.deepEqual(copied, ['a fox'])
+  await press('Copied')
+  await press('Hide')
+  assert.deepEqual(sent.at(-1), { path: 'hide', body: { session: `s${session}`, image: 'i2' } })
+  assert.equal(container.querySelectorAll('.dcc-tile').length, 2)
+  await press('Show 1 hidden')
+  assert.equal(container.querySelectorAll('.dcc-tile').length, 3)
+})
+
+test('gallery: arrow keys go from image to image', async () => {
+  show({ groups: [{ id: 'g1', callId: 'mine', kind: 'generate', sources: [], images: [image(1), image(2)] }, { id: 'g2', callId: 'mine', kind: 'upscale', sources: [1], images: [image(3)] }] })
+  await render('conversation.chat.turnTail', turn('mine'))
+  const tiles = [...container.querySelectorAll<HTMLButtonElement>('.dcc-pick')]
+  const arrow = (key: string): void => { document.activeElement!.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })) }
+  tiles[0]!.focus()
+  arrow('ArrowRight')
+  assert.equal(document.activeElement, tiles[1])
+  arrow('ArrowRight')
+  assert.equal(document.activeElement, tiles[2], 'also into the next set')
+  arrow('ArrowRight')
+  arrow('Home')
+  assert.equal(document.activeElement, tiles[0])
+})
+
+test('bar: everything picked is one download, and two images can be compared', async () => {
+  show({ groups: [{ id: 'g1', callId: 'c', kind: 'generate', sources: [], images: [image(1), image(2), image(3)] }], picks: ['i1'] })
+  await render('conversation.input.dock')
+  const link = () => container.querySelector<HTMLAnchorElement>('a[download]')!.getAttribute('href')
+  assert.equal(link(), `${ROUTE}/image?id=i1&download`)
+  assert.equal(container.querySelector('[aria-label="Compare"]'), null)
+  await act(async () => { root?.unmount() })
+  show({ ...view, picks: ['i1', 'i3'] })
+  await render('conversation.input.dock')
+  assert.equal(link(), `${ROUTE}/images?ids=i1,i3`)
+  await press('Compare')
+  const chat = `s${session}`
+  assert.equal(opened.at(-1), `dsh-resource://${ID}/${chat}`)
+  await act(async () => { root?.unmount() })
+  await render('sidebar.right.pane.tab', { useTabInfo: () => ({ tab: { contentId: `dsh-resource://${ID}/${chat}` } }) })
+  const slider = container.querySelector<HTMLInputElement>('.dcc-compare input[type=range]')!
+  assert.deepEqual([...container.querySelectorAll('.dcc-compare img')].map((one) => one.getAttribute('src')), [`${ROUTE}/image?id=i1`, `${ROUTE}/image?id=i3`])
+  assert.equal(slider.getAttribute('aria-label'), 'How much of image 3 to show')
+  await press('Stop comparing')
+  assert.equal(container.querySelector('.dcc-compare'), null)
+})
+
+test('panel: the prompt can be changed and run again with the same seed', async () => {
+  show({ groups: [{ id: 'g1', callId: 'c', kind: 'generate', sources: [], images: [image(1, { again: true, seed: 5 })] }] })
+  await render('sidebar.right.pane.tab', { useTabInfo: () => ({ tab: { contentId: `dsh-resource://${ID}/prompts` } }) })
+  const text = [...container.querySelectorAll('textarea')].at(-1)!
+  assert.equal(text.value, 'a fox')
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!.call(text, 'a red fox')
+    text.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+  await act(async () => { container.querySelector<HTMLInputElement>('.dcc-again input[type=checkbox]')!.click() })
+  await press('Make new images')
+  assert.deepEqual(sent.at(-1), { path: 'act', body: { session: 'prompts', action: 'again', image: 'i1', prompt: 'a red fox', sameSeed: true } })
 })
 
 test('unloading the plugin removes its styles', () => {

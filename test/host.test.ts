@@ -5,16 +5,17 @@ import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { crc32 } from 'node:zlib'
 import { afterEach, beforeEach, test } from 'node:test'
 import { Comfy, readHistory } from '../src/host/comfy.ts'
 import { readSettings } from '../src/host/config.ts'
 import { editors } from '../src/host/editors.ts'
-import { readPicture } from '../src/host/files.ts'
+import { readPicture, zip } from '../src/host/files.ts'
 import { markedPrompt } from '../src/host/editors.ts'
 import { Library, safeName } from '../src/host/library.ts'
 import { registerNotice } from '../src/host/notice.ts'
 import { handle, hostAllowed } from '../src/host/routes.ts'
-import { Studio, without } from '../src/host/studio.ts'
+import { fileName, Studio, without } from '../src/host/studio.ts'
 import { makeTools, readSource } from '../src/host/tools.ts'
 import { ROUTE, type SessionView } from '../src/wire.ts'
 import { looksTagged, starter, styleOf } from '../src/host/workflow.ts'
@@ -260,13 +261,21 @@ test('addresses: other sites cannot press buttons, the browser gets images but n
     assert.ok(!view.text.includes(fake.url))
     const { groups, revision } = JSON.parse(view.text) as SessionView
     assert.deepEqual(JSON.parse((await ask(`session?id=s&revision=${revision}`)).text), { revision })
-    const image = await ask(`image?id=${groups[0]!.images[0]!.id}&download=a"b.png`)
-    assert.deepEqual([image.status, image.headers['content-type'], image.headers['content-disposition']], [200, 'image/png', 'attachment; filename="a_b.png"'])
+    const image = await ask(`image?id=${groups[0]!.images[0]!.id}&download`)
+    assert.deepEqual([image.status, image.headers['content-type'], image.headers['content-disposition']], [200, 'image/png', `attachment; filename="fox-1.png"; filename*=UTF-8''fox-1.png`])
+    const both = await ask(`images?ids=${groups[0]!.images[0]!.id},nope`)
+    assert.deepEqual([both.status, both.headers['content-type'], both.text.slice(0, 2)], [200, 'application/zip', 'PK'])
+    assert.equal((await ask('images?ids=nope')).status, 404)
     assert.equal((await ask('image?id=nope')).status, 404)
     const picked = await ask('pick', { method: 'POST', headers: json, body: JSON.stringify({ session: 's', toggle: groups[0]!.images[0]!.id }) })
     assert.equal(JSON.parse(picked.text).picks.length, 1)
     const acted = await ask('act', { method: 'POST', headers: json, body: JSON.stringify({ session: 's', action: 'upscale' }) })
     assert.equal(JSON.parse(acted.text).groups[1].kind, 'upscale')
+    const more = await ask('act', { method: 'POST', headers: json, body: JSON.stringify({ session: 's', action: 'again', image: groups[0]!.images[0]!.id, prompt: 'a red fox', sameSeed: true }) })
+    assert.equal(JSON.parse(more.text).groups[2].images.length, 1)
+    assert.match(studio.briefing('s')!.text, /made 3 from 1 again, with the prompt "a red fox"/)
+    const hidden = await ask('hide', { method: 'POST', headers: json, body: JSON.stringify({ session: 's', image: groups[0]!.images[0]!.id }) })
+    assert.equal(JSON.parse(hidden.text).groups[0].images[0].hidden, true)
     assert.equal((await ask('act', { method: 'POST', headers: json, body: JSON.stringify({ session: 's', action: 'upscale' }) })).status, 422)
   } finally { server.close() }
 })
@@ -485,4 +494,66 @@ test('several different pictures come from one request, each with its own prompt
   assert.deepEqual(images().map(({ prompt }) => prompt), ['a fox', 'a cat', 'an owl'])
   assert.equal(studio.view('s').groups.length, 1)
   await assert.rejects(tool('comfy_generate').execute({ prompts: ['a', 'b', 'c'], count: 6 }, exec()), /At most 16 images/)
+})
+
+test('more like this: new images from the same settings, or the same seed with another prompt', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1, seed: 7, width: 768, height: 512 })
+  await finish(1)
+  const { id } = images()[0]!
+  assert.equal(images()[0]!.again, true)
+  const { numbers } = await studio.again('s', id, {})
+  assert.deepEqual(numbers, [2, 3])
+  const job = (at: number) => fake.jobs[at]!.workflow
+  assert.deepEqual([job(1)['2']!.inputs.text, job(1)['4']!.inputs.width], ['a fox', 768])
+  assert.ok(new Set(fake.jobs.map(({ workflow }) => workflow['5']!.inputs.seed)).size === 3)
+  await studio.again('s', id, { prompt: 'a red fox', sameSeed: true })
+  assert.deepEqual([fake.jobs.length, job(3)['2']!.inputs.text, job(3)['5']!.inputs.seed], [4, 'a red fox', 7])
+  const groups = studio.view('s').groups
+  assert.deepEqual(groups.map(({ kind, callId, sources, change }) => [kind, callId, sources, change]), [['generate', 'c1', [], undefined], ['again', 'c1', [1], undefined], ['again', 'c1', [1], 'a red fox']])
+  assert.deepEqual([images()[3]!.kind, images()[3]!.from], ['generate', undefined], 'a new image, not another version of the old one')
+  const own = await studio.bring('s', 'me.png', 'me.png', png(64, 64))
+  await assert.rejects(studio.again('s', own, {}), /not known how it was made/)
+})
+
+test('hidden images leave the picks, stay usable by number, and can come back', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a fox' })
+  await finish(1, 2)
+  const { id } = images()[0]!
+  studio.pick('s', id)
+  studio.hide('s', id)
+  assert.deepEqual([images()[0]!.hidden, studio.view('s').picks], [true, []])
+  assert.equal(studio.resolve('s', [1])[0]!.n, 1)
+  studio.hide('s', id)
+  assert.equal(images()[0]!.hidden, undefined)
+})
+
+test('files are named after what the image shows', () => {
+  const name = (prompt: string, kind = 'generate') => fileName({ prompt, kind: kind as 'generate', n: 3 }, 'image/png')
+  assert.equal(name('A red bicycle, leaning on the wall of a house'), 'red-bicycle-leaning-wall-3.png')
+  assert.equal(name('a red bicycle', 'edit'), 'red-bicycle-3-edited.png')
+  assert.equal(name('ein grüner Vogel', 'upscale'), 'ein-grüner-vogel-3-upscaled.png')
+  assert.equal(name('雪の中の狐', 'variation'), '雪の中の狐-3-variation.png')
+  assert.equal(name('../..\\con:*?"'), 'con-3.png')
+  assert.equal(name(''), 'image-3.png')
+  assert.ok(name('x'.repeat(300)).length < 60)
+  assert.equal(fileName({ prompt: 'a fox', kind: 'generate', n: 1 }, 'image/jpeg'), 'fox-1.jpg')
+})
+
+test('several files travel as one zip that ordinary tools can open', () => {
+  const bytes = zip([{ name: 'füchse-1.png', bytes: Buffer.from('one') }, { name: 'b.png', bytes: Buffer.from('second file') }])
+  // Read the way an unpacker does: from the end record to the directory to each file.
+  const end = bytes.length - 22
+  assert.equal(bytes.readUInt32LE(end), 0x06054b50)
+  let at = bytes.readUInt32LE(end + 16)
+  const files: [string, string][] = []
+  for (let left = bytes.readUInt16LE(end + 10); left > 0; left--) {
+    assert.equal(bytes.readUInt32LE(at), 0x02014b50)
+    const [crc, size, length, local] = [bytes.readUInt32LE(at + 16), bytes.readUInt32LE(at + 24), bytes.readUInt16LE(at + 28), bytes.readUInt32LE(at + 42)]
+    const start = local + 30 + bytes.readUInt16LE(local + 26)
+    const body = bytes.subarray(start, start + size)
+    assert.equal(crc32(body), crc)
+    files.push([bytes.toString('utf8', at + 46, at + 46 + length), body.toString()])
+    at += 46 + length
+  }
+  assert.deepEqual(files, [['füchse-1.png', 'one'], ['b.png', 'second file']])
 })

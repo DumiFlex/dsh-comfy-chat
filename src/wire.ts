@@ -7,8 +7,8 @@ export const TURN_KEY = 'comfyChat'
 
 /** gone: it was made, and its file was deleted since. */
 export type Status = 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'gone'
-export type GroupKind = 'generate' | 'upscale' | 'variation' | 'edit'
-export type ImageKind = GroupKind | 'source'
+export type GroupKind = 'generate' | 'again' | 'upscale' | 'variation' | 'edit'
+export type ImageKind = Exclude<GroupKind, 'again'> | 'source'
 
 export interface ImageView {
   id: string
@@ -30,6 +30,10 @@ export interface ImageView {
   height?: number
   seed?: number
   workflow: string
+  /** It is known how to make more of these. */
+  again?: boolean
+  /** The user does not want to see it in the chat. */
+  hidden?: boolean
   /** The model file that made it, when the workflow has one that is known. */
   model?: string
 }
@@ -72,6 +76,7 @@ export type Action =
   | { action: 'upscale' }
   | { action: 'vary'; strength: 'small' | 'big' }
   | { action: 'edit'; image: string; change: string; mask?: string; area?: Area; /** Something new goes into the marked area, instead of changing what is there. */ add?: boolean }
+  | { action: 'again'; image: string; prompt?: string; sameSeed?: boolean }
   | { action: 'retry'; image: string }
 
 export type WorkflowKind = 'generate' | 'edit' | 'upscale' | 'other'
@@ -146,3 +151,5 @@ export const DEFAULTS: Settings = {
   editWorkflow: '',
 }
 export const MAX_IMAGES = 16
+/** Images in one download. */
+export const MAX_FILES = 200

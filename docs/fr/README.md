@@ -21,6 +21,7 @@ Demandez une image dans le chat : *« quatre versions d’un renard dans la ne
 
 - **Les images apparaissent sous la réponse** et prennent forme pendant que ComfyUI travaille. Le chat reste libre pendant ce temps. Cliquez sur une image en cours de création pour annuler seulement celle-là.
 - **Cliquez sur des images pour les sélectionner.** Une barre au-dessus de la zone de message propose alors **Agrandir**, **Variantes** et **Modifier**. Ces actions s’exécutent directement dans ComfyUI, sans attendre le modèle du chat ni consommer ses tokens.
+- **Le menu … d’une image** propose plus : d’autres images semblables, une comparaison avec une autre, la copie de l’image ou de son prompt, le téléchargement et le masquage. Dans la barre latérale, vous pouvez aussi changer le prompt et relancer.
 - **Ou dites-le simplement :** *« agrandis la 2 et la 3 »*, *« celle-ci, mais de nuit »*. Le modèle du chat connaît les numéros et votre sélection. Vous pouvez aussi demander plusieurs images différentes d’un coup : *« un renard, un chat et une chouette, une image chacun »*.
 - **Modifier** ouvre l’image à côté du chat. Décrivez le changement pour toute l’image, ou peignez sur une zone : tout ce qui est en dehors de votre marque reste exactement comme avant. Vous pouvez revenir à n’importe quelle version. Pour une zone marquée, vous choisissez de changer ce qui s’y trouve ou d’y ajouter quelque chose.
 - **Vos propres images conviennent aussi.** Joignez-en une et dites ce qu’il faut en faire.

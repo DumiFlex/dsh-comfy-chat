@@ -75,8 +75,8 @@ export function apply(context: Context): void {
   let overlay: string | undefined
   const watchers = new Set<() => void>()
   const setOverlay = (session: string | undefined): void => { overlay = session; for (const watch of watchers) watch() }
-  const open = (session: string, image: string): void => {
-    showImage(session, image)
+  const open = (session: string, image: string, other?: string): void => {
+    showImage(session, image, other)
     try {
       const sidebar = ctx.get('sidebarRight')
       if (sidebar === undefined) throw new Error('no sidebar')
