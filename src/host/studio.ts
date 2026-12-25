@@ -2,13 +2,14 @@
 // which image came from which. The only place that changes them.
 
 import { randomInt, randomUUID } from 'node:crypto'
+import { readdir, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ComfyError, loadName, type Comfy, type ComfyEvent, type ComfyFile } from './comfy.ts'
 import { readJson, readPicture, writeJson } from './files.ts'
 import { BUILT_IN, type Library, type Loaded } from './library.ts'
 import type { ApiWorkflow } from './types.ts'
 import { canRepaint, chooseModel, closeUp, editWithMark, fill, optionNames, repaint, roundSize, upscaler, WorkflowError, type Values } from './workflow.ts'
-import { MAX_IMAGES, type Area, type GroupKind, type GroupView, type ImageKind, type ImageView, type SessionView, type Settings, type Status } from '../wire.ts'
+import { MAX_IMAGES, type Area, type GroupKind, type GroupView, type ImageKind, type ImageView, type SessionView, type Settings, type ShelfView, type Status } from '../wire.ts'
 
 /** Enough to make the same image again, or a changed one. */
 interface Recipe { workflow: string; values: Omit<Values, 'image'> }
@@ -30,6 +31,8 @@ interface Item {
   workflow: string
   model?: string
   recipe?: Recipe
+  /** When it was finished, in milliseconds since 1970. */
+  made?: number
   /** Marks a picture the user brought, so the same one is not added twice. */
   origin?: string
 }
@@ -43,7 +46,6 @@ export interface EditRequest { source: string; change: string; /** The whole pic
 const STRENGTH = { small: 0.35, big: 0.7 }
 const REPAINT_MARKED = 0.9
 const REPAINT_WHOLE = 0.6
-const KEEP_SESSIONS = 200
 const POLL_MS = 2000
 const active = (item: Item): boolean => item.status === 'queued' || item.status === 'running'
 
@@ -51,7 +53,11 @@ export class Studio {
   #comfy: Comfy
   #library: Library
   #settings: () => Settings
-  #file: string
+  /** One file for each chat, so a change never writes the images of all the others again. */
+  #dir: string
+  #dirty = new Set<Session>()
+  /** Counts changes to the finished images of all chats. */
+  #shelf = Date.now()
   #sessions = new Map<string, Session>()
   #live = new Map<string, { progress?: number; previews: number; preview?: { mediaType: string; bytes: Buffer }; missed: number }>()
   #byPrompt = new Map<string, { session: Session; item: Item }>()
@@ -69,13 +75,24 @@ export class Studio {
     this.#comfy = comfy
     this.#library = library
     this.#settings = settings
-    this.#file = join(dir, 'images.json')
+    this.#dir = join(dir, 'images')
     this.ready = this.#load()
   }
 
   async #load(): Promise<void> {
-    const saved = await readJson<Session[]>(this.#file, [])
-    for (const session of Array.isArray(saved) ? saved : []) {
+    const files = (await readdir(this.#dir).catch(() => [])).filter((name) => name.endsWith('.json'))
+    const saved = await Promise.all(files.map((name) => readJson<Session | undefined>(join(this.#dir, name), undefined)))
+    // The first version kept all chats in one file.
+    const single = `${this.#dir}.json`
+    const before = await readJson<Session[]>(single, [])
+    if (before.length > 0) {
+      const known = new Set(saved.map((session) => session?.id))
+      for (const session of before) if (!known.has(session.id)) { saved.push(session); this.#dirty.add(session) }
+      await this.#save()
+      if (this.#dirty.size === 0) await rename(single, `${single}.old`).catch(() => {})
+    }
+    for (const session of saved) {
+      if (session === undefined) continue
       this.#sessions.set(session.id, session)
       for (const item of session.items) {
         if (!active(item)) continue
@@ -88,16 +105,21 @@ export class Studio {
   #changed(session: Session): void {
     this.#revision++
     session.used = Date.now()
+    this.#dirty.add(session)
     for (const wake of [...this.#waiters]) wake()
     this.#saveTimer ??= setTimeout(() => { this.#saveTimer = undefined; void this.#save() }, 300)
   }
 
   #save(): Promise<void> {
-    if (this.#sessions.size > KEEP_SESSIONS) {
-      const old = [...this.#sessions.values()].filter((session) => !session.items.some(active)).sort((a, b) => a.used - b.used)
-      for (const session of old.slice(0, this.#sessions.size - KEEP_SESSIONS)) this.#sessions.delete(session.id)
-    }
-    this.#saving = this.#saving.then(() => writeJson(this.#file, [...this.#sessions.values()])).catch((error) => { console.warn(`[dsh-comfy-chat] could not save the image list: ${String(error)}`) })
+    this.#saving = this.#saving.then(async () => {
+      for (const session of [...this.#dirty]) {
+        this.#dirty.delete(session)
+        try { await writeJson(join(this.#dir, `${encodeURIComponent(session.id)}.json`), session) } catch (error) {
+          this.#dirty.add(session)
+          console.warn(`[dsh-comfy-chat] could not save the images of a chat: ${String(error)}`)
+        }
+      }
+    })
     return this.#saving
   }
 
@@ -152,6 +174,40 @@ export class Studio {
     const item = this.#locate(itemId)?.item
     if (item?.file !== undefined) return { file: item.file }
     return this.#live.get(itemId)?.preview
+  }
+
+  /** The finished images of every chat. Pictures the user brought are theirs, not ours. */
+  shelf(revision: string): ShelfView {
+    if (revision === String(this.#shelf)) return { revision: this.#shelf }
+    const images = [...this.#sessions.values()].flatMap((session) => session.items.filter((item) => item.status === 'done' && item.kind !== 'source').map((item) => ({ item, session })))
+    images.sort((a, b) => (b.item.made ?? 0) - (a.item.made ?? 0) || b.session.used - a.session.used || b.item.n - a.item.n)
+    return {
+      revision: this.#shelf,
+      images: images.map(({ item: { id, n, prompt, change, width, height, workflow, model, made }, session }) => ({ id, n, prompt, change, width, height, workflow, model, made, session: session.id })),
+    }
+  }
+
+  /** Deletes the files of these images. Returns how many had to stay. */
+  async discard(ids: string[]): Promise<number> {
+    await this.ready
+    const everything = [...this.#sessions.values()].flatMap((session) => session.items.map((item) => ({ session, item })))
+    const inUse = new Set(everything.filter(({ item }) => active(item)).map(({ item }) => item.from))
+    let kept = 0
+    for (const id of new Set(ids)) {
+      const file = everything.find(({ item }) => item.id === id && item.kind !== 'source' && item.status === 'done')?.item.file
+      if (file === undefined) continue
+      // ComfyUI answers a repeated job with the file it already has, so one file can belong to several images.
+      const owners = everything.filter(({ item }) => item.file !== undefined && loadName(item.file) === loadName(file))
+      if (owners.some(({ item }) => inUse.has(item.id)) || !await this.#comfy.remove(file)) { kept++; continue }
+      for (const { session, item } of owners) {
+        item.status = 'gone'
+        item.file = undefined
+        session.picks = session.picks.filter((pick) => pick !== item.id)
+        this.#changed(session)
+      }
+      this.#shelf++
+    }
+    return kept
   }
 
   /** Turns numbers from the chat model into images. Without numbers: what is picked. */
@@ -330,6 +386,7 @@ export class Studio {
     if (items.length === 0) throw new WorkflowError('No image is picked.')
     if (items.length > MAX_IMAGES) throw new WorkflowError(`At most ${MAX_IMAGES} images at a time.`)
     const finished = items.map((item) => {
+      if (item?.status === 'gone') throw new WorkflowError(`The file of image ${item.n} was deleted from ComfyUI, so it cannot be used any more.`)
       if (item?.file === undefined) throw new WorkflowError(item === undefined ? 'This image is no longer in the chat.' : `Image ${item.n} is not finished yet.`)
       return item
     })
@@ -440,7 +497,7 @@ export class Studio {
     item.status = status
     item.error = error
     // A finished image can be made again from its recipe; keep the full job only for a retry.
-    if (status === 'done') item.job = undefined
+    if (status === 'done') { item.job = undefined; item.made = Date.now(); this.#shelf++ }
     this.#changed(session)
   }
 

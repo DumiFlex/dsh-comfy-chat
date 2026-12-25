@@ -7,3 +7,5 @@
 - Workflows with their own prompt, such as ones that fill in wildcards, can run with it: ask to use the workflow's own prompt.
 - Open an image in DSH's own image viewer or in the sidebar, with a button for each. Labels, buttons and marks on images follow the colour theme.
 - Comfy Chat speaks all eight languages of DeepSeek Harness and follows its language setting: the images and their buttons, the edit panel, the settings page, its page under Plugins and the README.
+- **Images** in the left sidebar shows the finished images of all chats, day by day: search them, go back to their chat, download or delete them.
+- The images of old chats are kept. Until now only the last 200 chats were.

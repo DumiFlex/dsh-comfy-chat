@@ -1,5 +1,7 @@
 // The connection to ComfyUI: plain requests, plus one WebSocket for progress and previews.
 
+import { lstat, readFile, unlink } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, relative, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { isRecord } from './graph.ts'
 import type { ApiWorkflow, ObjectInfo } from './types.ts'
@@ -72,6 +74,40 @@ export class Comfy {
     const second = await send('')
     if (second.ok) this.#prefix.set(base, '')
     return second
+  }
+
+  /** Where ComfyUI keeps its output, if it says so. It counts a folder in there among its model folders. */
+  async #outputFolders(): Promise<string[]> {
+    // This address exists only without /api in front.
+    const response = await fetch(`${this.#options.baseUrl()}/internal/folder_paths`, { headers: await this.#headers(), signal: AbortSignal.timeout(8000) }).catch(() => undefined)
+    const folders = response?.ok === true ? await response.json().catch(() => undefined) : undefined
+    const models = isRecord(folders) && Array.isArray(folders.checkpoints) ? folders.checkpoints : []
+    return models.filter((path): path is string => typeof path === 'string' && isAbsolute(path) && basename(path) === 'checkpoints').map((path) => dirname(path))
+  }
+
+  /**
+   * Deletes one image file. ComfyUI cannot do that itself, so it only works when its
+   * folder is on this computer. Returns whether the file is gone.
+   */
+  async remove(file: ComfyFile): Promise<boolean> {
+    let shown: Buffer
+    try { shown = await this.bytes(file) } catch (error) {
+      if (error instanceof ComfyError && error.status === 404) return true
+      throw error
+    }
+    if (file.type !== 'output') return false
+    for (const folder of await this.#outputFolders()) {
+      const path = resolve(folder, file.subfolder, file.filename)
+      const inside = relative(folder, path)
+      if (inside === '' || inside.startsWith('..') || isAbsolute(inside)) continue
+      try {
+        // Only the very picture ComfyUI shows, never another file that happens to have its name.
+        if (!(await lstat(path)).isFile() || !(await readFile(path)).equals(shown)) continue
+        await unlink(path)
+        return true
+      } catch { /* not in this folder, or not ours to delete */ }
+    }
+    return false
   }
 
   async #json(path: string, init?: RequestInit & { timeoutMs?: number }): Promise<any> {

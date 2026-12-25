@@ -24,6 +24,7 @@ Peça uma imagem no chat: *“quatro versões de uma raposa na neve, formato lar
 - **Ou simplesmente diga:** *“aumente a 2 e a 3”*, *“esta, mas à noite”*. O modelo do chat conhece os números e o que você selecionou.
 - **Editar** abre a imagem ao lado do chat. Descreva a mudança para a imagem toda ou pinte sobre uma área: tudo fora da sua marca fica exatamente como estava. Você pode voltar a qualquer versão.
 - **Suas próprias imagens também funcionam.** Anexe uma e diga o que deve acontecer com ela.
+- **Imagens**, na barra lateral esquerda, mostra as imagens prontas de todos os seus chats, dia a dia. Você pode pesquisá-las, voltar ao chat delas, baixá-las ou excluí-las. A exclusão também apaga os arquivos, por isso o ComfyUI precisa rodar no mesmo computador que o DSH.
 
 O modelo do chat só vê as imagens se você pedir, porque cada uma ocupa parte do contexto dele. Você pode mudar isso para sempre ou nunca.
 

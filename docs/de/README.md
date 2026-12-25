@@ -24,6 +24,7 @@ Bitten Sie im Chat um ein Bild: *„vier Versionen von einem Fuchs im Schnee, Br
 - **Oder sagen Sie es einfach:** *„mach 2 und 3 größer“*, *„dieses, aber bei Nacht“*. Das Chat-Modell kennt die Nummern und Ihre Auswahl.
 - **Bearbeiten** öffnet das Bild neben dem Chat. Beschreiben Sie die Änderung für das ganze Bild, oder malen Sie über einen Bereich: Alles außerhalb Ihrer Markierung bleibt genau, wie es war. Sie können zu jeder Version zurückkehren.
 - **Ihre eigenen Bilder gehen auch.** Hängen Sie eines an und sagen Sie, was damit geschehen soll.
+- **Bilder** in der linken Seitenleiste zeigt die fertigen Bilder aus allen Ihren Chats, Tag für Tag. Sie können sie durchsuchen, zu ihrem Chat zurückgehen, sie herunterladen oder löschen. Beim Löschen verschwinden auch die Dateien, deshalb muss ComfyUI dafür auf demselben Computer wie DSH laufen.
 
 Das Chat-Modell sieht die Bilder nur, wenn Sie es darum bitten, weil jedes etwas von seinem Kontext verbraucht. Sie können das auf immer oder nie umstellen.
 

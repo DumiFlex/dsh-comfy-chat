@@ -1,6 +1,6 @@
 // The host half against a stand-in ComfyUI: images, picks, tools, addresses.
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, mkdir, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -319,4 +319,66 @@ test('the saved image is kept, not a preview made on the way, and old unwanted w
   assert.equal(job.files[0]!.filename, 'image.png')
   assert.equal(without('blurry, full moon, text', 'a moon over the sea'), 'blurry, text')
   assert.equal(without(undefined, 'a moon'), undefined)
+})
+
+const shelf = (which = studio) => which.shelf('').images!
+const there = (path: string): Promise<boolean> => access(path).then(() => true, () => false)
+
+test('library: images of every chat, newest first, without pictures the user brought', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1 })
+  await finish(1)
+  await studio.bring('s', 'me.png', 'me.png', png(64, 64))
+  await studio.generate('other', 'c1', { prompt: 'an owl', count: 2 })
+  assert.deepEqual(shelf().map(({ session, prompt }) => [session, prompt]), [['s', 'a fox']])
+  assert.ok(Date.now() - shelf()[0]!.made! < 10_000)
+  const { revision } = studio.shelf('')
+  assert.deepEqual(studio.shelf(String(revision)), { revision })
+  for (const { id } of fake.jobs.slice(1)) { fake.finish(id); studio.onEvent({ type: 'finished', prompt: id }) }
+  await studio.settled('other', [1, 2], AbortSignal.timeout(5000))
+  assert.deepEqual(shelf().map(({ session }) => session), ['other', 'other', 's'])
+})
+
+test('library: deleting removes only the very file, and never one that is being used', async () => {
+  fake.output = join(dir, 'output')
+  await mkdir(fake.output)
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 3 })
+  await finish(1, 2, 3)
+  const [first, second, third] = images()
+  const names = [1, 2, 3].map((n) => join(fake.output!, `job-${n}.png`))
+  await writeFile(names[0]!, png(512, 512))
+  await writeFile(names[1]!, 'another picture with the same name')
+  await writeFile(names[2]!, png(512, 512))
+  studio.pick('s', first!.id)
+  await studio.vary('s', [third!.id], 'small', 'c1', 1)
+  assert.equal(await studio.discard([first!.id, second!.id, third!.id, 'nobody']), 2)
+  assert.deepEqual(await Promise.all(names.map(there)), [false, true, true])
+  assert.deepEqual(images().slice(0, 3).map(({ status }) => status), ['gone', 'done', 'done'])
+  assert.deepEqual(studio.view('s').picks, [])
+  assert.equal(studio.image(first!.id), undefined)
+  assert.throws(() => studio.resolve('s', [1]), /Image 1 is gone/)
+  await assert.rejects(studio.upscale('s', [first!.id]), /image 1 was deleted/)
+})
+
+test('library: without the folder nothing is deleted, but images whose file is already gone leave the page', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1 })
+  await finish(1)
+  const { id } = images()[0]!
+  assert.equal(await studio.discard([id]), 1)
+  assert.equal(shelf().length, 1)
+  fake.gone = true
+  assert.equal(await studio.discard([id]), 0)
+  assert.equal(shelf().length, 0)
+})
+
+test('every chat has a file of its own, and the single file of the first version is taken over', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1 })
+  await finish(1)
+  const old = { id: 'before', next: 2, groups: [], picks: [], used: 1, news: [], items: [{ id: 'x', n: 1, kind: 'generate', status: 'done', prompt: 'a bear', workflow: 'Built-in', file: { filename: 'x.png', subfolder: '', type: 'output' } }] }
+  await studio.close()
+  await writeFile(join(dir, 'images.json'), JSON.stringify([old]))
+  start()
+  await studio.ready
+  assert.deepEqual(shelf().map(({ prompt, made }) => [prompt, made === undefined]), [['a fox', false], ['a bear', true]])
+  assert.deepEqual((await readdir(join(dir, 'images'))).sort(), ['before.json', 's.json'])
+  assert.deepEqual([await there(join(dir, 'images.json')), await there(join(dir, 'images.json.old'))], [false, true])
 })

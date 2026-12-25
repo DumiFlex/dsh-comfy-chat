@@ -24,6 +24,7 @@ Ask for a picture in the chat: *"four versions of a fox in the snow, wide format
 - **Or just say it:** *"make 2 and 3 bigger"*, *"this one, but at night"*. The chat model knows the numbers and what you picked.
 - **Edit** opens the image beside the chat. Describe the change for the whole picture, or paint over an area: everything outside your mark stays exactly as it was. All versions stay available to go back to.
 - **Your own pictures work too.** Attach one and say what should happen to it.
+- **Images** in the left sidebar shows the finished images of all your chats, day by day. Search them, go back to their chat, download them, or delete them. Deleting removes the files too, so it needs ComfyUI on the same computer as DSH.
 
 The chat model does not see the images unless you ask it to look, because each one uses up some of its context. You can change that to always or never.
 

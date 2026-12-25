@@ -38,6 +38,7 @@ function badge(image: ImageView, t: Translate, compare: boolean): string {
   switch (image.status) {
     case 'queued': return `${image.n} · ${t('waiting')}`
     case 'running': return `${image.n} · ${Math.round((image.progress ?? 0) * 100)}%`
+    case 'gone': return String(image.n)
     case 'done': if (compare && image.model !== undefined) return `${image.n} · ${short(image.model)}`
       return kind === undefined ? String(image.n) : `${image.n} · ${t(kind)}`
     default: return `${image.n} · ${t(image.status)}`
@@ -57,8 +58,8 @@ function Tile({ image, picked, session, t, open, compare }: { compare: boolean; 
   const making = image.status === 'queued' || image.status === 'running'
   const done = image.status === 'done'
   const source = done || image.preview !== undefined ? imageUrl(image, true) : undefined
-  const problem = broken !== undefined && broken === source && done ? t('gone') : image.error && explain(image.error, t)
-  const label = making ? t('cancel', { n }) : done ? t(picked ? 'unpick' : 'pick', { n }) : `${t('image', { n })}, ${t(image.status as 'failed' | 'cancelled')}`
+  const problem = image.status === 'gone' ? t('gone') : broken !== undefined && broken === source && done ? t('gone') : image.error && explain(image.error, t)
+  const label = making ? t('cancel', { n }) : done ? t(picked ? 'unpick' : 'pick', { n }) : `${t('image', { n })}, ${t(image.status as 'failed' | 'cancelled' | 'gone')}`
   const press = (): void => { void (making ? chat.cancel(image.id) : chat.pick(image.id)) }
   return (
     <div className="dcc-tile" data-status={image.status} data-picked={picked || undefined} style={{ '--dcc-ratio': ratioOf(image) } as CSSProperties}>
