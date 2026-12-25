@@ -86,8 +86,8 @@ export const CSS = `
 .dcc-view[data-zoomed]{height:min(var(--dcc-high),100cqw/var(--dcc-ratio));overflow:auto}
 .dcc-view .dcc-stage{width:calc(min(100%,var(--dcc-high)*var(--dcc-ratio))*var(--dcc-zoom));aspect-ratio:var(--dcc-ratio)}.dcc-view[data-zoomed] .dcc-stage{border-radius:0}
 .dcc-ring{position:absolute;aspect-ratio:1;border:1.5px solid #fff;border-radius:50%;corner-shape:round;box-shadow:0 0 0 1px #000,inset 0 0 0 1px #000;transform:translate(-50%,-50%);pointer-events:none}.dcc-ring[data-erase]{border-style:dashed}.dcc-ring[hidden]{display:none}
-/* Other plugins keep dialogs off the edges of the window. This one fills it. */
-.dcc-large{position:fixed;inset:0;max-width:none!important;max-height:none!important;z-index:1000;display:flex;flex-direction:column;gap:10px;padding:14px 16px;background:var(--dcc-base);outline:none!important}
+/* Other plugins keep dialogs off the edges of the window. This one fills it, but in the desktop app DSH's title bar lies on top. */
+.dcc-large{position:fixed;inset:0;max-width:none!important;max-height:none!important;z-index:1000;display:flex;flex-direction:column;gap:10px;padding:calc(14px + var(--dsh-frame-top-clearance,0px)) 16px 14px;background:var(--dcc-base);outline:none!important}
 .dcc-large .dcc-tools .dcc-brush{flex:0 1 260px}.dcc-large .dcc-btn[data-primary]{margin-left:auto}
 .dcc-large .dcc-view{display:flex;flex:1;min-height:0;height:auto;container-type:size;--dcc-high:100cqh}
 .dcc-large .dcc-stage{margin:auto}
@@ -121,7 +121,7 @@ export const CSS = `
 .dcc-panel summary{cursor:pointer;color:var(--dcc-soft)}
 .dcc-details{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:8px 0 0;font-size:13px}.dcc-details dt{color:var(--dcc-soft)}.dcc-details dd{margin:0;overflow-wrap:anywhere}
 .dcc-overlay{position:fixed;inset:0 0 0 auto;z-index:60;width:min(460px,100vw);border-left:1px solid var(--dcc-line);background:var(--dcc-base);display:flex;flex-direction:column}
-.dcc-overlay header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 0}
+.dcc-overlay header{display:flex;align-items:center;justify-content:space-between;padding:calc(12px + var(--dsh-frame-top-clearance,0px)) 16px 0}
 .dcc-overlay .dcc-panel{flex:1;min-height:0}
 
 /* Same measures as DSH's own pages, so switching between them moves nothing. */
