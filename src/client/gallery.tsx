@@ -28,12 +28,15 @@ function heading(group: GroupView, sources: ImageView[], t: Translate): string |
     case 'variation': return t(group.strength === 'big' ? 'group.big' : 'group.small', { from })
     case 'again': return t(group.change === undefined ? 'group.again' : 'group.prompt', { from })
     case 'finish': return t('group.finish', { from })
+    case 'extend': return t('group.extend', { from })
+    case 'cutout': return t('group.cutout', { from })
+    case 'repair': return t('group.repair', { from })
     case 'combine': return t('group.combine', { from, change: group.change ?? '' })
     case 'edit': return t('group.edit', { from, change: group.change ?? '' })
   }
 }
 
-const KIND = { generate: undefined, source: undefined, upscale: 'upscaled', variation: 'variation', edit: 'edited', finish: 'finished' } as const
+const KIND = { generate: undefined, source: undefined, upscale: 'upscaled', variation: 'variation', edit: 'edited', finish: 'finished', extend: 'extended', cutout: 'cutout', repair: 'repaired' } as const
 
 function badge(image: ImageView, t: Translate, compare: boolean): string {
   const kind = image.draft === true ? 'draft' : KIND[image.kind]

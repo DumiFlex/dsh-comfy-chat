@@ -6,10 +6,11 @@ import { join } from 'node:path'
 import { ComfyError, type Comfy } from './comfy.ts'
 import { editors } from './editors.ts'
 import { readJson, writeJson } from './files.ts'
+import { backgroundModel, canExtend, finder } from './fixes.ts'
 import { choicesOf, graphToWorkflow, inputSpecs, isApiWorkflow, isGraph, isRecord } from './graph.ts'
 import type { ApiWorkflow, ObjectInfo } from './types.ts'
 import { analyze, missingFiles, modelChoices, outputsOf, spotOf, spotsOf, starter, styleOf, WorkflowError, type Analysis } from './workflow.ts'
-import type { WorkflowDetail, WorkflowKind, WorkflowSetup, WorkflowSummary } from '../wire.ts'
+import type { SessionView, WorkflowDetail, WorkflowKind, WorkflowSetup, WorkflowSummary } from '../wire.ts'
 
 export const BUILT_IN = 'built-in'
 
@@ -46,6 +47,13 @@ export class Library {
 
   /** All edit models ComfyUI has the files for, best first. */
   async editors(): Promise<string[]> { return editors(await this.#comfy.info()).map(({ id }) => id) }
+
+  /** What this ComfyUI has the files for. */
+  async abilities(): Promise<{ editor?: string; can: SessionView['can'] }> {
+    const info = await this.#comfy.info()
+    const editor = editors(info)[0]?.id
+    return { editor, can: { find: finder(info) !== undefined, cutout: backgroundModel(info) !== undefined, extend: editor !== undefined && canExtend(info) } }
+  }
 
   /** The LoRA files ComfyUI has. */
   async loras(): Promise<string[]> {

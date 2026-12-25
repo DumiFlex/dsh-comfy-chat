@@ -24,7 +24,7 @@ let presets: Preset[] = []
 const visited: string[] = []
 let detail: any
 const sent: { path: string; body: any }[] = []
-const show = (next: Partial<SessionView>): void => { view = { revision: ++revision, groups: [], sources: [], picks: [], editing: 'description', wishes: {}, presets: [], ...next } }
+const show = (next: Partial<SessionView>): void => { view = { revision: ++revision, groups: [], sources: [], picks: [], editing: 'description', can: { find: false, cutout: false, extend: false }, wishes: {}, presets: [], ...next } }
 globalThis.fetch = (async (address: string, init?: RequestInit) => {
   const path = address.slice(ROUTE.length + 1).split('?')[0]!
   let answer: unknown = { ...view, revision: ++revision }
@@ -36,6 +36,7 @@ globalThis.fetch = (async (address: string, init?: RequestInit) => {
   if (path === 'words') answer = { words: 'oil painting' }
   if (path === 'finished') answer = { at: ++revision, chats: address.endsWith('at=') ? [] : [{ session: 'known', count: 2, failed: 0, prompt: 'a fox' }] }
   if (path === 'connection') answer = { ok: true, version: '0.50.0', device: 'Test GPU', workflows: 1 }
+  if (path === 'find') answer = { mask: 'data:image/png;base64,AAAA' }
   if (path === 'shelf') answer = { revision: ++revision, images: shelf }
   if (path === 'discard') answer = { kept: 1 }
   if (path === 'workflow') answer = detail
@@ -135,7 +136,7 @@ const FOR_THE_MODEL = [
   'This workflow cannot start from a picture, so these are new takes on the same prompt.',
   'No edit workflow is chosen in the plugin settings, and ComfyUI has no complete set of files for an edit model the plugin knows ({}), so the picture is painted anew from the description. Colors rarely change this way: say that you tried the change, not that it worked, and that an edit model follows instructions better.',
   // Answers to requests the plugin's own pages never make.
-  'Send JSON.', 'This is not JSON.', 'Unknown address.', 'Use GET or POST.', 'Unknown action.', 'Only imported workflows can be removed here.',
+  'Say what to find.', 'Say on which side.', 'Send JSON.', 'This is not JSON.', 'Unknown address.', 'Use GET or POST.', 'Unknown action.', 'Only imported workflows can be removed here.',
   // Seen in place of an image, never as text.
   'This image does not exist.', 'ComfyUI sent something that is not a picture.',
 ]
@@ -159,6 +160,27 @@ test('every problem the DSH side can report has a translation', () => {
   }
   assert.ok(seen > 40, `only ${seen} found`)
   assert.deepEqual(missing, [], 'add them to every file in src/client/locales as "problem.…", or to FOR_THE_MODEL when only the chat model reads them')
+})
+
+test('panel: no fixes where ComfyUI lacks the models for them', async () => {
+  show({ groups: [{ id: 'g1', callId: 'mine', kind: 'generate', sources: [], images: [image(1)] }] })
+  await render('sidebar.right.pane.tab', { useTabInfo: () => ({ tab: { contentId: `dsh-resource://${ID}/plain` } }) })
+  await press('Mark an area')
+  assert.doesNotMatch(container.textContent!, /Remove the background|More room|Find/)
+})
+
+test('panel: fixes and searches are sent, and an empty search says so', async () => {
+  show({ groups: [{ id: 'g1', callId: 'mine', kind: 'generate', sources: [], images: [image(1)] }], can: { find: true, cutout: true, extend: true } })
+  await render('sidebar.right.pane.tab', { useTabInfo: () => ({ tab: { contentId: `dsh-resource://${ID}/fixes` } }) })
+  await press('Remove the background')
+  assert.deepEqual(sent.at(-1), { path: 'act', body: { session: 'fixes', action: 'cutout', image: 'i1' } })
+  await press('Left and right')
+  assert.deepEqual(sent.at(-1)!.body, { session: 'fixes', action: 'extend', image: 'i1', side: 'wide' })
+  await press('Mark an area')
+  await type(container.querySelector<HTMLInputElement>('.dcc-find input')!, 'the door')
+  await press('Find')
+  assert.deepEqual(sent.at(-1), { path: 'find', body: { session: 'fixes', image: 'i1', words: 'the door' } })
+  assert.match(container.textContent!, /Nothing like that was found/)
 })
 
 test('gallery: only this turn, with progress, failures and picking', async () => {

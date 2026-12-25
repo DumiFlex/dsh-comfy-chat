@@ -2,6 +2,7 @@
 // which image came from which. The only place that changes them.
 
 import { EDITOR_NAMES, isEditor, jobOf, markedPrompt, pointed } from './editors.ts'
+import { canExtend, cutting, extendPrompt, finding, roomFor, type Wanted } from './fixes.ts'
 import { randomInt, randomUUID } from 'node:crypto'
 import { readdir, rename } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -10,8 +11,8 @@ import { readJson, readPicture, writeJson } from './files.ts'
 import { BUILT_IN, type Library, type Loaded } from './library.ts'
 import type { Presets } from './presets.ts'
 import type { ApiWorkflow } from './types.ts'
-import { canRepaint, chooseModel, closeUp, editWithMark, fill, modelName, optionNames, repaint, resized, roundSize, takesMark, upscaler, within, withPictures, WorkflowError, type Analysis, type CloseUp, type Values } from './workflow.ts'
-import { MAX_IMAGES, SHAPES, type Area, type Choices, type Finished, type GroupKind, type GroupView, type ImageKind, type ImageView, type SessionView, type Settings, type Shape, type ShelfView, type Status, type Wishes } from '../wire.ts'
+import { canRepaint, chooseModel, closeUp, editWithMark, extended, fill, modelName, optionNames, repaint, resized, roundSize, takesMark, upscaler, within, withPictures, WorkflowError, type Analysis, type CloseUp, type Values } from './workflow.ts'
+import { MAX_IMAGES, SHAPES, type Area, type Choices, type Finished, type GroupKind, type GroupView, type ImageKind, type ImageView, type SessionView, type Settings, type Side, type Shape, type ShelfView, type Status, type Wishes } from '../wire.ts'
 
 /** Enough to make the same image again, or a changed one. */
 interface Recipe { workflow: string; values: Omit<Values, 'image'> }
@@ -54,6 +55,9 @@ const STRENGTH = { small: 0.35, big: 0.7 }
 /** Enough to draw the details anew, too little to change the picture. */
 const FINISH = 0.45
 const REPAINT_MARKED = 0.9
+/** Broken details are drawn anew, but in the same place and pose. */
+const REPAIR = 0.5
+const FIND_MS = 120_000
 const REPAINT_WHOLE = 0.6
 const POLL_MS = 2000
 const active = (item: Item): boolean => item.status === 'queued' || item.status === 'running'
@@ -63,6 +67,7 @@ export class Studio {
   #library: Library
   #presets: Presets
   #editor: string | undefined
+  #can: SessionView['can'] = { find: false, cutout: false, extend: false }
   #settings: () => Settings
   /** One file for each chat, so a change never writes the images of all the others again. */
   #dir: string
@@ -167,9 +172,10 @@ export class Studio {
 
   /** A page is never kept waiting for ComfyUI: the next look has the answer. The list of nodes behind it is cached. */
   #lookForEditor(): void {
-    void this.#library.editor().catch(() => undefined).then((editor) => {
-      if (editor === this.#editor) return
-      this.#editor = editor
+    void this.#library.abilities().catch(() => undefined).then((found) => {
+      if (found === undefined || (found.editor === this.#editor && JSON.stringify(found.can) === JSON.stringify(this.#can))) return
+      this.#editor = found.editor
+      this.#can = found.can
       this.#revision++
     })
   }
@@ -180,7 +186,7 @@ export class Studio {
     const session = this.#sessions.get(sessionId)
     this.#lookForEditor()
     const editing = this.#settings().editWorkflow !== '' || this.#editor !== undefined ? 'instruction' : 'description'
-    if (session === undefined) return { revision: this.#revision, groups: [], sources: [], picks: [], editing, wishes: {}, presets: [] }
+    if (session === undefined) return { revision: this.#revision, groups: [], sources: [], picks: [], editing, can: this.#can, wishes: {}, presets: [] }
     const show = (item: Item): ImageView => {
       const live = this.#live.get(item.id)
       return {
@@ -191,7 +197,7 @@ export class Studio {
     }
     const byId = new Map(session.items.map((item) => [item.id, item]))
     return {
-      revision: this.#revision, editing, wishes: session.wishes ?? {}, presets: this.#chosen(session), picks: session.picks,
+      revision: this.#revision, editing, can: this.#can, wishes: session.wishes ?? {}, presets: this.#chosen(session), picks: session.picks,
       sources: session.items.filter((item) => item.kind === 'source').map(show),
       groups: session.groups.map(({ items, asking, ...group }): GroupView => ({
         ...group, asking: asking === true ? promptsOf(items.map((id) => byId.get(id)!)) : undefined, images: items.map((id) => show(byId.get(id)!)), ...this.#wait(items.map((id) => byId.get(id)!)),
@@ -458,6 +464,50 @@ export class Studio {
     }
     const started = await this.#start(session, { callId: callId ?? this.#home(session, items), kind: 'edit', change: requests[0]!.change, sources: items.map((item) => item.n) }, plans)
     return repainted ? { ...started, note: `No edit workflow is chosen in the plugin settings, and ComfyUI has no complete set of files for an edit model the plugin knows (${EDITOR_NAMES}), so the picture is painted anew from the description. Colors rarely change this way: say that you tried the change, not that it worked, and that an edit model follows instructions better.` } : started
+  }
+
+  /** Shows more of the scene around a picture. The picture itself stays as it is. */
+  async extend(sessionId: string, id: string, side: Side, callId?: string): Promise<Started> {
+    const { session, items } = await this.#sources(sessionId, [id])
+    const item = items[0]!
+    const editor = await this.#library.editor()
+    if (editor === undefined || !canExtend(await this.#comfy.info())) throw new WorkflowError(`Extending a picture needs an edit model such as ${EDITOR_NAMES}.`)
+    if (item.width === undefined || item.height === undefined) throw new WorkflowError(`The size of image ${item.n} is not known.`)
+    const { analysis, info, titles, name } = await this.#library.load(editor)
+    const image = loadName(item.file!)
+    const room = roomFor(side, item.width, item.height)
+    const [width, height] = [item.width + room.left + room.right, item.height + room.top + room.bottom]
+    const filled = fill(analysis, { prompt: extendPrompt(side), image, seed: randomInt(2 ** 32) }, info, titles)
+    return this.#start(session, { callId: callId ?? this.#home(session, items), kind: 'extend', sources: [item.n] }, [{ ...kept(item), workflow: extended(analysis, filled, image, room, width, height), name, shape: [width, height] }])
+  }
+
+  async cutout(sessionId: string, ids: string[], callId?: string): Promise<Started> {
+    const { session, items } = await this.#sources(sessionId, ids)
+    const info = await this.#comfy.info()
+    const plans = items.map((item): Plan => ({ ...kept(item), workflow: cutting(info, loadName(item.file!)), name: '', shape: sizeOf(item) }))
+    return this.#start(session, { callId: callId ?? this.#home(session, items), kind: 'cutout', sources: items.map((item) => item.n) }, plans)
+  }
+
+  /** Draws a marked part again with more pixels, for a face or a hand that went wrong. */
+  async repair(sessionId: string, id: string, mask: Uint8Array, area: Area): Promise<Started> {
+    const { session, items } = await this.#sources(sessionId, [id])
+    const item = items[0]!
+    const loaded = await this.#library.load(item.recipe?.workflow ?? (this.#settings().generateWorkflow || BUILT_IN))
+    const { analysis, info, titles } = loaded
+    if (!canRepaint(analysis)) throw new WorkflowError(`The workflow "${loaded.name}" cannot start from a picture, so it cannot repair a part of one.`)
+    const image = await this.#comfy.uploadMarked(mask, item.file!, `marked-${randomUUID().slice(0, 8)}.png`)
+    const values: Values = { ...item.recipe?.values, draft: undefined, prompt: item.prompt, seed: randomInt(2 ** 32) }
+    const near = item.width === undefined || item.height === undefined ? undefined : closeUp(area, item.width, item.height, pixelsOf(analysis.size))
+    const workflow = repaint(analysis, fill(analysis, values, info, titles), { image, denoise: REPAIR, masked: true, near })
+    return this.#start(session, { callId: this.#home(session, items), kind: 'repair', sources: [item.n] }, [{ ...kept(item), workflow, name: loaded.name, shape: sizeOf(item) }])
+  }
+
+  /** A black picture that is white where the wanted thing is. */
+  async find(sessionId: string, id: string, wanted: Wanted): Promise<Buffer> {
+    const { items } = await this.#sources(sessionId, [id])
+    const item = items[0]!
+    if (item.width === undefined || item.height === undefined) throw new WorkflowError(`The size of image ${item.n} is not known.`)
+    return this.#comfy.bytes(await this.#comfy.once(finding(await this.#comfy.info(), loadName(item.file!), item.width, item.height, wanted), FIND_MS))
   }
 
   /** One new picture from several. */
@@ -883,10 +933,13 @@ export function pickSize(request: { width?: number; height?: number }, own: [num
 }
 
 /** An edit is made from another picture, so its recipe alone would not lead to it. */
-const canRepeat = (item: Item): boolean => item.recipe !== undefined && item.kind !== 'edit'
+const canRepeat = (item: Item): boolean => item.recipe !== undefined && !['edit', 'extend', 'cutout', 'repair'].includes(item.kind)
+
+/** What stays true of a picture whose content does not change. */
+const kept = (item: Item): Pick<Plan, 'recipe' | 'prompt' | 'presets' | 'model' | 'from'> => ({ recipe: item.recipe, prompt: item.prompt, presets: item.presets, model: item.model, from: item })
 
 const SMALL_WORDS = new Set('a an the of in on at with and or by for from to is are its his her their'.split(' '))
-const MADE = { generate: '', source: '', upscale: '-upscaled', variation: '-variation', edit: '-edited', finish: '-finished' }
+const MADE = { generate: '', source: '', upscale: '-upscaled', variation: '-variation', edit: '-edited', finish: '-finished', extend: '-extended', cutout: '-cutout', repair: '-repaired' }
 /** For example "red-bicycle-3-edited.png". */
 export function fileName({ prompt, n, kind }: Pick<Item, 'prompt' | 'n' | 'kind'>, mediaType: string): string {
   const words = prompt.toLowerCase().normalize('NFC').split(/[^\p{L}\p{M}\p{N}]+/u).filter((word) => word !== '' && !SMALL_WORDS.has(word))

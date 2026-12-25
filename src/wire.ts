@@ -8,8 +8,12 @@ export const TURN_KEY = 'comfyChat'
 /** gone: it was made, and its file was deleted since. */
 /** "asking": the user reads the prompt before anything runs. */
 export type Status = 'asking' | 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'gone'
-export type GroupKind = 'generate' | 'again' | 'upscale' | 'variation' | 'edit' | 'combine' | 'finish'
+export type GroupKind = 'generate' | 'again' | 'upscale' | 'variation' | 'edit' | 'combine' | 'finish' | 'extend' | 'cutout' | 'repair'
 export type ImageKind = Exclude<GroupKind, 'again' | 'combine'> | 'source'
+
+/** Where a picture gets more room. */
+export const SIDES = ['wide', 'tall', 'around'] as const
+export type Side = typeof SIDES[number]
 
 export interface ImageView {
   id: string
@@ -69,6 +73,8 @@ export interface SessionView {
   picks: string[]
   /** Whether edits follow instructions or repaint from a description. */
   editing: 'instruction' | 'description'
+  /** What this ComfyUI has the files for. */
+  can: { find: boolean; cutout: boolean; extend: boolean }
   wishes: Wishes
   /** Names of the styles and characters set at the message box. */
   presets: string[]
@@ -105,6 +111,9 @@ export type Action =
   | { action: 'vary'; strength: 'small' | 'big' }
   | { action: 'edit'; image: string; change: string; mask?: string; area?: Area; /** Something new goes into the marked area, instead of changing what is there. */ add?: boolean }
   | { action: 'combine'; change: string }
+  | { action: 'extend'; image: string; side: Side }
+  | { action: 'cutout'; image: string }
+  | { action: 'repair'; image: string; mask: string; area: Area }
   | { action: 'again'; image: string; prompt?: string; sameSeed?: boolean }
   | { action: 'retry'; image: string }
 

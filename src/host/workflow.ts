@@ -255,7 +255,7 @@ function findModel(workflow: ApiWorkflow, info: ObjectInfo, sampler: string | un
 }
 
 const modelFiles = (workflow: ApiWorkflow, info: ObjectInfo, ref: SpotRef): string[] =>
-  (choicesOf(specOf(info, workflow, ref) ?? []) ?? []).filter((name): name is string => typeof name === 'string')
+  (choicesOf(specOf(info, workflow, ref) ?? []) ?? []).filter((name): name is string => typeof name === 'string' && !FINDER.test(name))
 
 function modelsOf(workflow: ApiWorkflow, info: ObjectInfo, ref: SpotRef, setup: WorkflowSetup): Models {
   const own = String(workflow[ref[0]]!.inputs[ref[1]])
@@ -639,6 +639,20 @@ export function resized(analysis: Analysis, filled: ApiWorkflow, width: number, 
   return workflow
 }
 
+/** The picture gets more room, which the edit model fills. The picture itself is put back over the result. */
+export function extended(analysis: Analysis, filled: ApiWorkflow, image: string, room: { left: number; right: number; top: number; bottom: number }, width: number, height: number): ApiWorkflow {
+  const workflow = structuredClone(filled)
+  const wider = add(workflow, 'ImagePadForOutpaint', { image: [add(workflow, 'LoadImage', { image }), 0], ...room, feathering: Math.min(40, Math.round(Math.min(width, height) / 16)) })
+  const loaders = new Set(analysis.pictures.map(([id]) => id))
+  for (const id of Object.keys(filled)) {
+    for (const [name, value] of Object.entries(workflow[id]!.inputs)) if (isLink(value) && value[1] === 0 && loaders.has(value[0])) workflow[id]!.inputs[name] = [wider, 0]
+  }
+  const inputs = workflow[analysis.output]!.inputs
+  const made = add(workflow, 'ImageScale', { image: inputs.images, upscale_method: 'lanczos', width, height, crop: 'disabled' })
+  inputs.images = [add(workflow, 'ImageCompositeMasked', { destination: [wider, 0], source: [made, 0], x: 0, y: 0, resize_source: false, mask: [wider, 1] }), 0]
+  return workflow
+}
+
 /** Where the mark is in the part of the picture around it, in parts of its sides. */
 export const within = (mark: Area, near: Area, width: number, height: number): Area =>
   ({ x: (mark.x * width - near.x) / near.width, y: (mark.y * height - near.y) / near.height, width: (mark.width * width) / near.width, height: (mark.height * height) / near.height })
@@ -649,7 +663,10 @@ const listed = (info: ObjectInfo, node: string, input: string): string[] => {
   return (spec === undefined ? [] : choicesOf(spec) ?? []).filter((name): name is string => typeof name === 'string')
 }
 
-export const checkpoints = (info: ObjectInfo): string[] => listed(info, FIRST_CHECKPOINT, 'ckpt_name')
+/** Lies among the checkpoints, but finds things instead of drawing them. */
+export const FINDER = /sam.?3/i
+export const checkpointFiles = (info: ObjectInfo): string[] => listed(info, FIRST_CHECKPOINT, 'ckpt_name')
+export const checkpoints = (info: ObjectInfo): string[] => checkpointFiles(info).filter((file) => !FINDER.test(file))
 export const upscalers = (info: ObjectInfo): string[] => listed(info, 'UpscaleModelLoader', 'model_name')
 
 /** The built-in text-to-image workflow, for a ComfyUI with a checkpoint but no saved workflow. */

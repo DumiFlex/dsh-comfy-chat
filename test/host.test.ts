@@ -20,7 +20,7 @@ import { fileName, Studio, without } from '../src/host/studio.ts'
 import { makeTools, readSource } from '../src/host/tools.ts'
 import { ROUTE, type SessionView } from '../src/wire.ts'
 import { looksTagged, starter, styleOf } from '../src/host/workflow.ts'
-import { fakeComfy, objectInfo, png, withFiles, type FakeComfy } from './fake-comfy.ts'
+import { fakeComfy, objectInfo, png, withFiles, withTools, type FakeComfy } from './fake-comfy.ts'
 
 let fake: FakeComfy
 let dir: string
@@ -758,4 +758,128 @@ test('LoRA words are read from the file', async () => {
   assert.equal(await presets.suggest('mia.safetensors'), 'miastyle')
   fake.metadata = undefined
   assert.equal(await presets.suggest('mia.safetensors'), undefined)
+})
+
+/** What a button in the browser sends, and the answer. */
+async function post(name: string, body: object): Promise<unknown> {
+  const server = createServer((req, res) => { void handle({ get: () => undefined } as never, { comfy, studio, library, presets }, req, res) })
+  await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done) })
+  try {
+    return await (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${ROUTE}/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()
+  } finally { server.close() }
+}
+const settle = async (): Promise<void> => { studio.view('s'); await new Promise((done) => { setTimeout(done, 20) }) }
+
+test('fixes: only those this ComfyUI has the files for are offered', async () => {
+  await settle()
+  assert.deepEqual(studio.view('s').can, { find: false, cutout: false, extend: false })
+  await comfy.info(true)
+  fake.info = withTools(withFiles(FLUX), { sam3: 'sam3.1_multiplex_fp16.safetensors', background: 'birefnet.safetensors' })
+  await comfy.info(true)
+  await settle()
+  assert.deepEqual(studio.view('s').can, { find: true, cutout: true, extend: true })
+  // It finds things, but draws nothing.
+  assert.ok((await studio.choices()).models.every(({ name }) => !name.includes('sam3')))
+})
+
+test('extend: the new part is drawn by the edit model, the picture itself stays as it was', async () => {
+  fake.info = withTools(withFiles(FLUX), {})
+  await studio.generate('s', 'c1', { prompt: 'a cabin', count: 1 })
+  await finish(1)
+  const source = images()[0]!.id
+  await studio.extend('s', source, 'wide')
+  const job = fake.jobs.at(-1)!.workflow
+  const [pad, padding] = Object.entries(job).find(([, node]) => node.class_type === 'ImagePadForOutpaint')!
+  assert.deepEqual([padding.inputs.left, padding.inputs.right, padding.inputs.top, padding.inputs.bottom], [128, 128, 0, 0])
+  assert.deepEqual(job['2']!.inputs.image, [pad, 0])
+  assert.match(String(job['6']!.inputs.text), /gray/)
+  const merged = job[(job['21']!.inputs.images as [string, number])[0]]!
+  assert.deepEqual([merged.class_type, merged.inputs.destination, merged.inputs.mask], ['ImageCompositeMasked', [pad, 0], [pad, 1]])
+  const scaled = job[(merged.inputs.source as [string, number])[0]]!
+  assert.deepEqual([scaled.inputs.width, scaled.inputs.height], [768, 512])
+  const made = images().at(-1)!
+  assert.deepEqual([made.kind, made.width, made.height, made.from, made.prompt], ['extend', 768, 512, source, 'a cabin'])
+  await studio.extend('s', source, 'around')
+  const around = Object.values(fake.jobs.at(-1)!.workflow).find((node) => node.class_type === 'ImagePadForOutpaint')!.inputs
+  assert.deepEqual([around.left, around.top], [80, 80])
+  fake.info = objectInfo
+  await comfy.info(true)
+  await assert.rejects(studio.extend('s', source, 'tall'), /edit model/)
+})
+
+test('remove the background: the picture gets a see-through one, with an installed model only', async () => {
+  fake.info = withTools(objectInfo, { background: 'birefnet.safetensors' })
+  await studio.generate('s', 'c1', { prompt: 'a cabin', count: 1 })
+  await finish(1)
+  await studio.cutout('s', [images()[0]!.id])
+  const job = fake.jobs.at(-1)!.workflow
+  const kinds = Object.values(job).map((node) => node.class_type)
+  assert.ok(['LoadImage', 'LoadBackgroundRemovalModel', 'RemoveBackground', 'InvertMask', 'JoinImageWithAlpha', 'SaveImage'].every((kind) => kinds.includes(kind)))
+  assert.equal(images().at(-1)!.kind, 'cutout')
+  fake.info = withTools(objectInfo, {})
+  await comfy.info(true)
+  await assert.rejects(studio.cutout('s', [images()[0]!.id]), /background/)
+})
+
+test('repair: only the marked part is drawn again, close up, with the image\'s own prompt', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a knight', count: 1, width: 1024, height: 1024 })
+  await finish(1)
+  const source = images()[0]!.id
+  await studio.repair('s', source, png(512, 512), { x: 0.4, y: 0.1, width: 0.1, height: 0.1 })
+  const job = fake.jobs.at(-1)!.workflow
+  assert.equal(job['5']!.inputs.denoise, 0.5)
+  assert.equal(job['2']!.inputs.text, 'a knight')
+  assert.ok(Object.values(job).some((node) => node.class_type === 'ImageCrop'))
+  assert.equal(job[(job['7']!.inputs.images as [string, number])[0]]!.class_type, 'ImageCompositeMasked')
+  assert.deepEqual([images().at(-1)!.kind, images().at(-1)!.prompt], ['repair', 'a knight'])
+})
+
+test('find: by name or by a click, and the answer is a picture of what was found', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a cabin', count: 1 })
+  await finish(1)
+  const source = images()[0]!.id
+  await assert.rejects(studio.find('s', source, { words: 'the door' }), /SAM 3/)
+  fake.info = withTools(objectInfo, { sam3: 'sam3.1_multiplex_fp16.safetensors' })
+  await comfy.info(true)
+  const asked = studio.find('s', source, { words: 'the door' })
+  while (fake.jobs.length < 2) await new Promise((done) => { setTimeout(done, 5) })
+  const job = fake.jobs[1]!.workflow
+  const by = (kind: string, from = job) => Object.values(from).find((node) => node.class_type === kind)!
+  assert.deepEqual([by('CLIPTextEncode').inputs.text, by('CheckpointLoaderSimple').inputs.ckpt_name], ['the door', 'sam3.1_multiplex_fp16.safetensors'])
+  assert.equal(by('SAM3_Detect').inputs.positive_coords, undefined)
+  fake.finish('job-2')
+  assert.equal(readPicture(await asked)!.mediaType, 'image/png')
+  assert.equal(images().length, 1, 'a search is not an image')
+  const clicked = studio.find('s', source, { point: [0.5, 0.25] })
+  while (fake.jobs.length < 3) await new Promise((done) => { setTimeout(done, 5) })
+  assert.equal(by('SAM3_Detect', fake.jobs[2]!.workflow).inputs.positive_coords, '[{"x":256,"y":128}]')
+  fake.finish('job-3')
+  await clicked
+})
+
+test('fixes from the page and from the chat model', async () => {
+  fake.info = withTools(withFiles(FLUX), { background: 'birefnet.safetensors', sam3: 'sam3.safetensors' })
+  await studio.generate('s', 'c1', { prompt: 'a cabin', count: 1 })
+  await finish(1)
+  const image = images()[0]!.id
+  const kinds = () => images().map(({ kind }) => kind)
+  const press = (action: object) => post('act', { session: 's', ...action })
+  const mask = `data:image/png;base64,${png(512, 512).toString('base64')}`
+  await press({ action: 'extend', image, side: 'tall' })
+  await press({ action: 'cutout', image })
+  await press({ action: 'repair', image, mask, area: { x: 0.4, y: 0.4, width: 0.1, height: 0.1 } })
+  assert.deepEqual(kinds(), ['generate', 'extend', 'cutout', 'repair'])
+  assert.match((await press({ action: 'repair', image }) as { error: string }).error, /marked area/)
+  assert.match((await press({ action: 'extend', image, side: 'up' }) as { error: string }).error, /side/i)
+  assert.match(studio.briefing('s')!.text, /extended 1 into 2.*background of 1.*3.*repaired a marked part of 1.*4/s)
+  const made = await tool('comfy_edit').execute({ action: 'extend', images: [1], side: 'around' }, exec()) as { text: string }
+  assert.match(made.text, /image 5/)
+  await tool('comfy_edit').execute({ action: 'remove_background', images: [1] }, exec())
+  assert.deepEqual(kinds().slice(-2), ['extend', 'cutout'])
+  const jobs = fake.jobs.length
+  const asked = post('find', { session: 's', image, words: 'door' })
+  while (fake.jobs.length === jobs) await new Promise((done) => { setTimeout(done, 5) })
+  fake.finish(fake.jobs.at(-1)!.id)
+  assert.match((await asked as { mask: string }).mask, /^data:image\/png;base64,/)
+  assert.match((await post('find', { session: 's', image }) as { error: string }).error, /what to find/)
 })

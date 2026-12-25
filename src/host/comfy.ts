@@ -159,6 +159,22 @@ export class Comfy {
     return body.prompt_id
   }
 
+  /** Runs a small job whose result is needed right away. */
+  async once(workflow: ApiWorkflow, timeoutMs: number): Promise<ComfyFile> {
+    const prompt = await this.submit(workflow, false)
+    const end = Date.now() + timeoutMs
+    for (;;) {
+      const { state, files, error } = await this.job(prompt)
+      if (state === 'done' && files[0] !== undefined) return files[0]
+      if (state === 'failed' || state === 'cancelled') throw new ComfyError(error ?? 'ComfyUI stopped with an error.')
+      if (Date.now() > end) {
+        await this.cancel(prompt).catch(() => {})
+        throw new ComfyError('ComfyUI is busy with other work. Try again later.')
+      }
+      await new Promise((done) => { setTimeout(done, 250) })
+    }
+  }
+
   /** Stops one job only. A plain interrupt would stop whatever is running, also work started elsewhere. */
   async cancel(prompt: string): Promise<void> {
     const response = await this.request(`/jobs/${encodeURIComponent(prompt)}/cancel`, { method: 'POST' })

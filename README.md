@@ -27,6 +27,7 @@ Ask for a picture in the chat: *"four versions of a fox in the snow, wide format
 - **The … on an image** has more: other images like it, a comparison with another one, copying the image or its prompt, downloading and hiding. In the sidebar you can also change the prompt and run it again.
 - **Or just say it:** *"make 2 and 3 bigger"*, *"this one, but at night"*. The chat model knows the numbers and what you picked. Several different pictures work in one go too: *"a fox, a cat and an owl, one picture each"*.
 - **Edit** opens the image beside the chat. Describe the change for the whole picture, or paint over an area: everything outside your mark stays exactly as it was. All versions stay available to go back to. For a marked area you choose whether to change what is there or to add something new.
+- **Ready-made fixes** in the sidebar: give a picture **More room**, remove its background, or mark a face or hand that went wrong and press **Repair this part**. Click on a thing or name it to mark it. Each shows up once ComfyUI has the model for it: an edit model, a background removal model such as BiRefNet, or SAM 3.
 - **Your own pictures work too.** Attach one and say what should happen to it.
 - **Images** in the left sidebar shows the finished images of all your chats, day by day. Search them, go back to their chat, download them, or delete them. Deleting removes the files too, so it needs ComfyUI on the same computer as DSH.
 

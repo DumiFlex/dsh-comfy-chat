@@ -27,6 +27,7 @@ Peça uma imagem no chat: *“quatro versões de uma raposa na neve, formato lar
 - **O menu … de cada imagem** oferece mais: outras imagens parecidas, comparar com outra, copiar a imagem ou o prompt, baixar e ocultar. Na barra lateral você também pode mudar o prompt e executar de novo.
 - **Ou simplesmente diga:** *“aumente a 2 e a 3”*, *“esta, mas à noite”*. O modelo do chat conhece os números e o que você selecionou. Também dá para pedir várias imagens diferentes de uma vez: *“uma raposa, um gato e uma coruja, uma imagem de cada”*.
 - **Editar** abre a imagem ao lado do chat. Descreva a mudança para a imagem toda ou pinte sobre uma área: tudo fora da sua marca fica exatamente como estava. Você pode voltar a qualquer versão. Em uma área marcada, você escolhe entre mudar o que está ali ou adicionar algo novo.
+- **Correções prontas** na barra lateral: dê **Mais espaço** a uma imagem, remova o fundo, ou marque um rosto ou uma mão que saiu errado e clique em **Reparar esta parte**. Para marcar algo, clique nele ou escreva o nome. Cada uma aparece quando o ComfyUI tem o modelo necessário: um modelo de edição, um de remoção de fundo como BiRefNet, ou SAM 3.
 - **Suas próprias imagens também funcionam.** Anexe uma e diga o que deve acontecer com ela.
 - **Imagens**, na barra lateral esquerda, mostra as imagens prontas de todos os seus chats, dia a dia. Você pode pesquisá-las, voltar ao chat delas, baixá-las ou excluí-las. A exclusão também apaga os arquivos, por isso o ComfyUI precisa rodar no mesmo computador que o DSH.
 
