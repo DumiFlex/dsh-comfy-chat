@@ -1,6 +1,7 @@
 // The images of one reply, right under it.
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { TURN_KEY, type GroupView, type ImageView } from '../wire.ts'
 import { Icon } from './icons.tsx'
 import type { Translate } from './locales.ts'
@@ -49,6 +50,9 @@ const ratioOf = (image: ImageView): number => Math.min(2.6, Math.max(0.6, (image
 function Tile({ image, picked, session, t, open, compare }: { compare: boolean; image: ImageView; picked: boolean; session: string; t: Translate; open: GalleryProps['open'] }): ReactNode {
   const { chat } = useChat(session)
   const [broken, setBroken] = useState<string>()
+  const [large, setLarge] = useState(false)
+  // DSH's viewer moves the focus whenever this function changes.
+  const shrink = useCallback(() => { setLarge(false) }, [])
   const { n } = image
   const making = image.status === 'queued' || image.status === 'running'
   const done = image.status === 'done'
@@ -66,7 +70,13 @@ function Tile({ image, picked, session, t, open, compare }: { compare: boolean; 
       <span className="dcc-badge">{badge(image, t, compare)}</span>
       {picked && <span className="dcc-check"><Icon name="check" /></span>}
       {making && <span className="dcc-stop"><Icon name="close" /></span>}
-      {done && <button type="button" className="dcc-open" aria-label={t('open', { n })} title={t('open', { n })} onClick={() => { open(session, image.id) }}><Icon name="open" /></button>}
+      {done && problem === undefined && (
+        <div className="dcc-views">
+          <button type="button" aria-label={t('open', { n })} title={t('open', { n })} onClick={() => { setLarge(true) }}><Icon name="open" /></button>
+          <button type="button" aria-label={t('aside', { n })} title={t('aside', { n })} onClick={() => { open(session, image.id) }}><Icon name="aside" /></button>
+        </div>
+      )}
+      {large && <ImageLightbox src={imageUrl(image, false)} alt={image.prompt} labels={{ dialog: t('image', { n }), close: t('close') }} onClose={shrink} />}
       {(image.status === 'failed' || image.status === 'cancelled') && (
         <button type="button" className="dcc-btn dcc-retry" onClick={() => { void chat.act({ action: 'retry', image: image.id }) }}><Icon name="retry" />{t('retry')}</button>
       )}
