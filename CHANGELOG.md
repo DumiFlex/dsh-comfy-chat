@@ -17,6 +17,8 @@
 - Read and change the prompt before anything runs, for one chat or always. Also off unless you turn it on.
 - While images are being made, the chat says about how long it still takes, or how many other jobs ComfyUI does first.
 - Get a notice from your browser or computer when images are ready. Off unless you turn it on.
+- Combine several picked images into one new picture, with an edit model.
+- Save styles and characters: words and a LoRA under a name, or an image you want to see more of. Use them by name in the chat, or set them for the whole chat.
 - Every image has a menu: more like this, compare, copy the image or its prompt, download, hide.
 - Put two images on top of each other and move the edge between them. Pick two and press the compare button.
 - Change the prompt of an image in the sidebar and run it again, with the same seed if you like.

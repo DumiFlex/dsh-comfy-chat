@@ -55,9 +55,11 @@ export const CSS = `
 .dcc-thumb img{display:block;width:100%;height:100%;object-fit:cover}
 .dcc-thumb span{position:absolute;right:2px;bottom:2px;min-width:14px;padding:0 3px;border-radius:4px;background:var(--dcc-over);color:var(--dcc-ink);font-size:10px;line-height:14px;text-align:center}
 .dcc-count{flex:1 1 auto;color:var(--dcc-soft);font-size:13px;white-space:nowrap}
+.dcc-count[hidden]{display:none}.dcc-scene{display:flex;flex:1;gap:6px;min-width:0}.dcc-scene input{flex:1;min-width:0}
 .dcc-tray .dcc-actions{flex:none;flex-wrap:nowrap}
 .dcc-error{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;color:var(--dcc-bad);overflow-wrap:anywhere}
 .dcc-error span{flex:1}.dcc-error+.dcc-row{margin-top:8px}
+@container (max-width:760px){[data-many] .dcc-btn{padding:0 9px}[data-many] .dcc-btn span{display:none}}
 @container (max-width:540px){[data-shrinks] .dcc-btn{padding:0 9px}[data-shrinks] .dcc-btn span{display:none}.dcc-count{overflow:hidden;font-size:0}}
 
 .dcc-asking{padding:14px;border:1px solid var(--dcc-line);border-radius:14px}.dcc-asking strong{font-weight:600}
@@ -139,6 +141,7 @@ export const CSS = `
 .dcc-switch::before{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
 .dcc-switch:checked{background:var(--dcc-accent)}.dcc-switch:checked::before{transform:translateX(16px)}.dcc-switch:disabled{opacity:.5}
 .dcc-setup{padding:12px 0 4px}
+.dcc-settings section>.dcc-actions{margin:12px 0 0}.dcc-settings section+section>h3{margin-top:28px}.dcc-settings h3+.dcc-hint{margin-bottom:10px}
 .dcc-options{min-width:0;margin:12px 0;padding:4px 0;border:1px solid var(--dcc-line);border-radius:9px}
 /* The list fades out at an edge while there is more behind it. Without scroll timelines only the scrollbar shows that. */
 @property --dcc-above{syntax:'<length>';inherits:false;initial-value:0px}

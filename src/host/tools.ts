@@ -8,11 +8,12 @@ import type { Attachment, Attachments, Content, Execution, Tool } from './dsh.ts
 import { sessionIdOf } from './dsh.ts'
 import { readPicture } from './files.ts'
 import { BUILT_IN, type Library, type Loaded } from './library.ts'
+import type { Presets } from './presets.ts'
 import { type Item, type Started, type Studio } from './studio.ts'
 import { chooseModel, looksTagged, modelName, optionNames, styleOf, WorkflowError } from './workflow.ts'
 import { MAX_IMAGES, type ModelChoice, type PromptStyle, type Settings, type WorkflowKind } from '../wire.ts'
 
-export interface ToolContext { studio: Studio; library: Library; settings(): Settings; attachments(): Attachments | undefined }
+export interface ToolContext { presets: Presets; studio: Studio; library: Library; settings(): Settings; attachments(): Attachments | undefined }
 
 interface Result { text: string; images?: Attachment[] }
 
@@ -76,7 +77,7 @@ const guideFor = ({ setup }: Loaded, style: PromptStyle | undefined): string => 
   setup.notes === undefined ? '' : `Notes from the user:\n${setup.notes}`,
 ].filter(Boolean).join('\n')
 
-export function makeTools({ studio, library, settings, attachments }: ToolContext): Tool[] {
+export function makeTools({ presets, studio, library, settings, attachments }: ToolContext): Tool[] {
   const callOf = (exec: Execution): string => String(exec.rootCallId ?? exec.callId)
 
   const show = async (items: Item[]): Promise<{ images: Attachment[]; problem?: string }> => {
@@ -136,6 +137,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
         height: { type: 'integer' },
         seed: { type: 'integer', minimum: 0, description: 'Only to repeat an earlier result.' },
         workflow, options,
+        presets: { type: 'array', items: { type: 'string' }, description: 'Names of the user\'s saved styles and characters to use, such as a character the message names. Their words are added by themselves, so do not repeat them. Leave out to use what is set at the message box; an empty list uses none.' },
         models: { type: 'array', items: { type: 'string' }, maxItems: MAX_IMAGES, description: 'Model names from comfy_workflows. Leave out to use the usual model. Only when the user asks for another model or style, or wants to compare; then "count" is for each model.' },
       },
     },
@@ -161,21 +163,21 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
       }
       studio.knowsWorkflow(session)
       const started = await studio.generate(session, callOf(exec), {
-        prompt, prompts, negative: args.negative_prompt, count: args.count, drafts: typeof args.drafts === 'boolean' ? args.drafts : undefined, width: args.width, height: args.height, seed: args.seed, options: args.options, models, workflow,
+        prompt, prompts, negative: args.negative_prompt, count: args.count, drafts: typeof args.drafts === 'boolean' ? args.drafts : undefined, width: args.width, height: args.height, seed: args.seed, options: args.options, models, workflow, presets: Array.isArray(args.presets) ? args.presets.map(String) : undefined,
       })
       return answer(started, 'Started', exec)
     },
   }, {
     name: 'comfy_edit',
-    description: 'Work on existing images: change something in them ("edit"), make them larger ("upscale"), make similar ones ("vary"), or finish drafts at full size ("finish"). Works on images from this chat by number, on the images the user picked, and on pictures the user attached.',
+    description: 'Work on existing images: change something in them ("edit"), make them larger ("upscale"), make similar ones ("vary"), finish drafts at full size ("finish"), or make one new picture out of several ("combine"). Works on images from this chat by number, on the images the user picked, and on pictures the user attached.',
     host: 'independent',
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['edit', 'upscale', 'vary', 'finish'] },
+        action: { type: 'string', enum: ['edit', 'upscale', 'vary', 'finish', 'combine'] },
         images: numbers,
         files: { type: 'array', items: { type: 'string' }, description: 'Paths of pictures the user attached (the stored copy named next to the picture) or that are in the chat\'s folder, when they are not numbered images.' },
-        change: { type: 'string', description: 'For "edit": what should be different, in English, and what must stay. Name the result, for example "Make the wall blue. Keep the bicycle and the light as they are."' },
+        change: { type: 'string', description: 'For "edit": what should be different, in English, and what must stay. Name the result, for example "Make the wall blue. Keep the bicycle and the light as they are." For "combine": what the new picture shows and what comes from which picture, by number, for example "The woman from image 3 wears the red coat from image 5." For attached pictures say "the first picture", "the second picture", in the order given.' },
         description: { type: 'string', description: 'For "edit": the whole picture as it should look afterwards, written like a prompt for a new image. Leave out what no longer applies.' },
         strength: { type: 'string', enum: ['small', 'big'], description: 'For "vary": how different the new ones may be. Default small.' },
         count: { type: 'integer', minimum: 1, maximum: MAX_IMAGES, description: 'For "vary": how many of each. Default 2.' },
@@ -197,9 +199,10 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
       if (args.action === 'upscale') return answer(await studio.upscale(session, ids, callOf(exec)), 'Upscaling to', exec)
       if (args.action === 'finish') return answer(await studio.finish(session, ids, callOf(exec)), 'Finishing as', exec)
       if (args.action === 'vary') return answer(await studio.vary(session, ids, args.strength === 'big' ? 'big' : 'small', callOf(exec), args.count ?? 2), 'Started', exec)
-      if (args.action !== 'edit') throw new WorkflowError('action must be edit, upscale, vary or finish.')
+      if (args.action !== 'edit' && args.action !== 'combine') throw new WorkflowError('action must be edit, upscale, vary, finish or combine.')
       if (typeof args.change !== 'string' || args.change.trim() === '') throw new WorkflowError('Say what should change.')
       const id = typeof args.workflow === 'string' && args.workflow !== '' ? (await library.find(args.workflow)).id : undefined
+      if (args.action === 'combine') return answer(await studio.combine(session, ids, args.change.trim(), { workflow: id, callId: callOf(exec) }), 'Started', exec)
       const known = ids.some((one) => studio.promptOf(session, one) !== '')
       if (id === undefined && settings().editWorkflow === '' && known && await library.editor() === undefined && (typeof args.description !== 'string' || args.description.trim() === '')) {
         const fitting = await editors()
@@ -242,7 +245,9 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
           return `- ${item.name} (${USES[item.kind]}${item.id === chosen ? ', used now for new images' : ''}${item.id === editor ? ', used now for edits' : ''})${note === undefined ? '' : `: ${note}`}${models.length === 0 ? '' : `\n  Models: ${models.map(describeModel).join('; ')}`}`
         })
         const broken = all.filter((item) => item.problem !== undefined).map((item) => `- ${item.name}${item.id === chosen ? ' (chosen by the user for new images)' : ''}: ${item.problem}`)
-        return { text: [...lines, ...(broken.length === 0 ? [] : ['Cannot run now, do not use:', ...broken])].join('\n') }
+        await presets.ready
+        const saved = presets.all.map(({ name, kind, words }) => `- ${name} (${kind})${words === undefined ? '' : `: ${words.slice(0, 160)}`}`)
+        return { text: [...lines, ...(saved.length === 0 ? [] : ['Saved styles and characters, for "presets" in comfy_generate:', ...saved]), ...(broken.length === 0 ? [] : ['Cannot run now, do not use:', ...broken])].join('\n') }
       }
       const loaded = await library.load(args.workflow)
       const { analysis, titles, setup, name } = loaded

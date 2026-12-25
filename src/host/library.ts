@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { ComfyError, type Comfy } from './comfy.ts'
 import { editors } from './editors.ts'
 import { readJson, writeJson } from './files.ts'
-import { graphToWorkflow, isApiWorkflow, isGraph, isRecord } from './graph.ts'
+import { choicesOf, graphToWorkflow, inputSpecs, isApiWorkflow, isGraph, isRecord } from './graph.ts'
 import type { ApiWorkflow, ObjectInfo } from './types.ts'
 import { analyze, missingFiles, modelChoices, outputsOf, spotOf, spotsOf, starter, styleOf, WorkflowError, type Analysis } from './workflow.ts'
 import type { WorkflowDetail, WorkflowKind, WorkflowSetup, WorkflowSummary } from '../wire.ts'
@@ -43,6 +43,16 @@ export class Library {
 
   /** The edit model used when the user chose no edit workflow, if ComfyUI has one. */
   async editor(): Promise<string | undefined> { return editors(await this.#comfy.info())[0]?.id }
+
+  /** All edit models ComfyUI has the files for, best first. */
+  async editors(): Promise<string[]> { return editors(await this.#comfy.info()).map(({ id }) => id) }
+
+  /** The LoRA files ComfyUI has. */
+  async loras(): Promise<string[]> {
+    const info = await this.#comfy.info()
+    const spec = inputSpecs(info, 'LoraLoaderModelOnly').find(([name]) => name === 'lora_name')?.[1]
+    return (spec === undefined ? [] : choicesOf(spec) ?? []).filter((file): file is string => typeof file === 'string')
+  }
 
   /** Finds a workflow by id, or by the name a person or the chat model used. */
   async find(wanted: string): Promise<WorkflowSummary> {

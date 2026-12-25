@@ -6,7 +6,7 @@ import { afterEach, test } from 'node:test'
 import { JSDOM } from 'jsdom'
 import type { ReactNode } from 'react'
 import { dictionaries, en, explain, translator, type Key } from '../src/client/locales.ts'
-import { DEFAULTS, ID, ROUTE, type ImageView, type SessionView, type ShelfImage } from '../src/wire.ts'
+import { DEFAULTS, ID, ROUTE, type ImageView, type Preset, type SessionView, type ShelfImage } from '../src/wire.ts'
 
 const require = createRequire(import.meta.url)
 const bundle = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
@@ -20,16 +20,20 @@ const image = (n: number, more: Partial<ImageView> = {}): ImageView => ({ id: `i
 let view: SessionView
 let revision = 0
 let shelf: ShelfImage[] = []
+let presets: Preset[] = []
 const visited: string[] = []
 let detail: any
 const sent: { path: string; body: any }[] = []
-const show = (next: Partial<SessionView>): void => { view = { revision: ++revision, groups: [], sources: [], picks: [], editing: 'description', wishes: {}, ...next } }
+const show = (next: Partial<SessionView>): void => { view = { revision: ++revision, groups: [], sources: [], picks: [], editing: 'description', wishes: {}, presets: [], ...next } }
 globalThis.fetch = (async (address: string, init?: RequestInit) => {
   const path = address.slice(ROUTE.length + 1).split('?')[0]!
   let answer: unknown = { ...view, revision: ++revision }
   if (init !== undefined) sent.push({ path, body: JSON.parse(String(init.body)) })
   if (path === 'workflows') answer = [{ id: 'built-in', name: 'Built-in', source: 'built-in' }, { id: 'comfyui:qwen.json', name: 'qwen', source: 'comfyui' }]
-  if (path === 'choices') answer = { models: [{ name: 'sdxl/anime.safetensors' }, { name: 'photo.safetensors', note: 'people' }], usual: 'photo.safetensors', drafts: false, check: true }
+  if (path === 'choices') answer = { models: [{ name: 'sdxl/anime.safetensors' }, { name: 'photo.safetensors', note: 'people' }], usual: 'photo.safetensors', drafts: false, check: true, presets: [{ id: 'p1', name: 'Oil', kind: 'style' }, { id: 'p2', name: 'Mia', kind: 'character' }] }
+  if (path === 'presets') answer = presets
+  if (path === 'loras') answer = ['sd/oil.safetensors', 'mia.safetensors']
+  if (path === 'words') answer = { words: 'oil painting' }
   if (path === 'finished') answer = { at: ++revision, chats: address.endsWith('at=') ? [] : [{ session: 'known', count: 2, failed: 0, prompt: 'a fox' }] }
   if (path === 'connection') answer = { ok: true, version: '0.50.0', device: 'Test GPU', workflows: 1 }
   if (path === 'shelf') answer = { revision: ++revision, images: shelf }
@@ -295,7 +299,7 @@ test('bar: everything picked is one download, and two images can be compared', a
 test('panel: the prompt can be changed and run again with the same seed', async () => {
   show({ groups: [{ id: 'g1', callId: 'c', kind: 'generate', sources: [], images: [image(1, { again: true, seed: 5 })] }] })
   await render('sidebar.right.pane.tab', { useTabInfo: () => ({ tab: { contentId: `dsh-resource://${ID}/prompts` } }) })
-  const text = [...container.querySelectorAll('textarea')].at(-1)!
+  const text = [...container.querySelectorAll('textarea')].find((one) => one.value !== '')!
   assert.equal(text.value, 'a fox')
   await act(async () => {
     Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!.call(text, 'a red fox')
@@ -334,6 +338,67 @@ test('ready notice: only when turned on and allowed, and only while DSH is not i
   window.focus = () => {}
   shown[0].press()
   assert.equal(visited.at(-1), 'known')
+})
+
+test('bar: several picked images can become one', async () => {
+  show({ picks: ['i1', 'i2'], groups: [{ id: 'g1', callId: 'c', kind: 'combine', change: 'both cats', sources: [1, 2], images: [image(1), image(2)] }] })
+  await render('conversation.input.dock')
+  await press('Combine')
+  const box = container.querySelector('.dcc-tray input')! as HTMLInputElement
+  assert.match(box.placeholder, /image 1.*image 2/)
+  await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(box, 'both on a sofa'); box.dispatchEvent(new window.Event('input', { bubbles: true })) })
+  await press('Make one image')
+  assert.deepEqual(sent.at(-1)!.body, { session: `s${session}`, action: 'combine', change: 'both on a sofa' })
+  await act(async () => { root?.unmount() })
+  await render('conversation.chat.turnTail', turn('c'))
+  assert.match(container.textContent!, /Combined from images 1, 2: both cats/)
+})
+
+/** Types into a field the way React notices. */
+async function type(field: Element, value: string): Promise<void> {
+  const kind = field.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement : field.tagName === 'SELECT' ? window.HTMLSelectElement : window.HTMLInputElement
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(kind.prototype, 'value')!.set!.call(field, value)
+    field.dispatchEvent(new window.Event(field.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+    field.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true }))
+  })
+  await settle()
+}
+const field = (label: string): HTMLElement => {
+  const found = [...container.querySelectorAll<HTMLInputElement>('input, select, textarea')].find((one) => one.getAttribute('aria-label') === label || one.labels?.[0]?.textContent?.startsWith(label))
+  assert.ok(found, label)
+  return found
+}
+
+test('settings: styles and characters are added, changed and removed', async () => {
+  presets = [{ id: 'p1', name: 'Mia', kind: 'character', words: 'red hair', picture: 'x.png' }]
+  await render('plugins.bundle.config')
+  await press('Add a style or character')
+  await type(field('Name'), 'Oil')
+  await type(field('LoRA'), 'sd/oil.safetensors')
+  assert.equal((field('Words') as HTMLTextAreaElement).value, 'oil painting', 'taken from the file')
+  await type(field('Strength'), '0.7')
+  await press('Save')
+  assert.deepEqual(sent.at(-1), { path: 'preset', body: { preset: { name: 'Oil', kind: 'style', words: 'oil painting', lora: 'sd/oil.safetensors', strength: 0.7 } } })
+  await press('Change Mia')
+  await type(field('Words'), 'red hair, freckles')
+  await press('Save')
+  assert.deepEqual(sent.at(-1)!.body.preset, { id: 'p1', name: 'Mia', kind: 'character', words: 'red hair, freckles', picture: 'x.png' })
+  await press('Remove Mia')
+  assert.notEqual(sent.at(-1)!.path, 'forget')
+  await press('Remove for good')
+  assert.deepEqual(sent.at(-1), { path: 'forget', body: { id: 'p1' } })
+})
+
+test('panel: an image can be kept as a character', async () => {
+  show({ groups: [{ id: 'g1', callId: 'c', kind: 'generate', sources: [], images: [image(1, { presets: ['Oil'] })] }] })
+  await render('sidebar.right.pane.tab', { useTabInfo: () => ({ tab: { contentId: `dsh-resource://x/s${session + 1}` } }) })
+  assert.match(container.textContent!, /Styles and charactersOil/)
+  await type(field('Name'), 'Ada')
+  await type(field('Words'), 'a tall woman')
+  await press('Save the character')
+  assert.deepEqual(sent.at(-1), { path: 'preset', body: { image: 'i1', preset: { name: 'Ada', kind: 'character', words: 'a tall woman' } } })
+  assert.match(container.textContent!, /Ada is saved/)
 })
 
 test('unloading the plugin removes its styles', () => {
@@ -411,6 +476,7 @@ test('message box: shape, number, model, drafts and prompt check for this chat',
   assert.deepEqual(await wished('Drafts first'), { shape: 'tall', count: 3, drafts: true })
   assert.equal((within('Show me the prompt first') as HTMLInputElement).checked, true, 'the plugin setting is what counts until changed here')
   assert.deepEqual(await wished('Show me the prompt first'), { shape: 'tall', count: 3, check: false })
+  assert.deepEqual(await wished('Mia'), { shape: 'tall', count: 3, presets: ['p2'] })
   assert.deepEqual(await wished('Reset'), {})
   const model = within('Model') as HTMLSelectElement
   assert.deepEqual([...model.options].map((one) => one.textContent), ['Usual: photo', 'anime', 'photo (people)'])

@@ -46,6 +46,11 @@ export interface Values {
   model?: string
   /** Small and with fewer steps. */
   draft?: boolean
+  /** What saved styles and characters add. */
+  words?: string
+  loras?: { name: string; strength: number }[]
+  /** Pictures of characters, for an edit model that draws them into something new. */
+  portraits?: { name: string; picture: string }[]
 }
 
 export class WorkflowError extends Error {}
@@ -381,16 +386,35 @@ function draftSize(size: [number, number] | undefined): [number, number] | undef
   return [size[0] * scale, size[1] * scale]
 }
 
+/** Puts LoRAs right behind the model, so that everything after it uses them. */
+function addLoras(workflow: ApiWorkflow, { model }: Analysis, info: ObjectInfo, loras: NonNullable<Values['loras']>): void {
+  let from = model?.[0]
+  const makes = from === undefined ? [] : info[workflow[from]!.class_type]?.output ?? []
+  const text = makes[1] === 'CLIP'
+  const type = text ? 'LoraLoader' : 'LoraLoaderModelOnly'
+  if (from === undefined || makes[0] !== 'MODEL' || info[type] === undefined) throw new WorkflowError('This workflow has no place for a LoRA.')
+  for (const { name, strength } of loras) {
+    const before = from
+    const id: string = add(workflow, type, { model: [before, 0], lora_name: name, strength_model: strength, ...(text ? { clip: [before, 1], strength_clip: strength } : {}) })
+    for (const [at, node] of Object.entries(workflow)) {
+      if (at === id) continue
+      for (const [input, value] of Object.entries(node.inputs)) if (isLink(value) && value[0] === before && (value[1] === 0 || (text && value[1] === 1))) node.inputs[input] = [id, value[1]]
+    }
+    from = id
+  }
+}
+
 /** The workflow for one image. */
 export function fill(analysis: Analysis, values: Values, info: ObjectInfo, titles: Record<string, string> = {}): ApiWorkflow {
   const workflow = structuredClone(analysis.workflow)
   const set = ([node, input]: SpotRef, value: unknown): void => { workflow[node]!.inputs[input] = value }
   if (values.prompt !== undefined) {
     if (analysis.prompt === undefined) throw new WorkflowError('This workflow has no place for a prompt. Choose it in the plugin settings.')
-    set(analysis.prompt, joined(analysis.start, values.prompt))
+    set(analysis.prompt, joined(analysis.start, joined(values.words, values.prompt)))
   }
   const model = values.model ?? analysis.models?.usual
   if (model !== undefined && analysis.model !== undefined && model !== analysis.models?.own) set(analysis.model, checkOption('model', model, specOf(info, workflow, analysis.model)))
+  if (values.loras !== undefined && values.loras.length > 0) addLoras(workflow, analysis, info, values.loras)
   if (analysis.negative !== undefined && (values.negative !== undefined || analysis.avoid !== undefined)) {
     const [node, input] = analysis.negative
     set(analysis.negative, joined(analysis.avoid ?? String(workflow[node]!.inputs[input] ?? ''), values.negative ?? ''))
@@ -577,6 +601,33 @@ export function editWithMark(analysis: Analysis, filled: ApiWorkflow, image: str
     mask = [add(workflow, 'CropMask', { mask, x, y, width, height }), 0]
   }
   keepOutside(workflow, analysis.output, [source, 0], mask, near)
+  return workflow
+}
+
+/** Nodes that take any number of pictures, with the names of their places. */
+const GROWING: Record<string, { name: (at: number) => string; most: number }> = {
+  ReferenceMultiLatent: { name: (at) => `images.image${at}`, most: 9 },
+  TextEncodeQwenImageEditPlus: { name: (at) => `image${at + 1}`, most: 3 },
+}
+
+/** Gives each picture a place of its own, in this order, or returns nothing if the workflow cannot take so many. */
+export function withPictures(analysis: Analysis, filled: ApiWorkflow, pictures: string[]): ApiWorkflow | undefined {
+  const workflow = structuredClone(filled)
+  if (analysis.pictures.length >= pictures.length) {
+    pictures.forEach((picture, at) => { const [node, input] = analysis.pictures[at]!; workflow[node]!.inputs[input] = picture })
+    return workflow
+  }
+  const growing = Object.values(workflow).filter((node) => isLink(node.inputs[GROWING[node.class_type]?.name(0) ?? '']))
+  if (growing.length === 0 || growing.some((node) => GROWING[node.class_type]!.most < pictures.length)) return undefined
+  const [first] = growing[0]!.inputs[GROWING[growing[0]!.class_type]!.name(0)] as [string, number]
+  for (const [at, picture] of pictures.entries()) {
+    if (at === 0) continue
+    // Prepared the same way as the first one, for example scaled.
+    let place = add(workflow, 'LoadImage', { image: picture })
+    const before = workflow[first]!
+    if (before.class_type !== 'LoadImage' && isLink(before.inputs.image)) place = add(workflow, before.class_type, { ...before.inputs, image: [place, 0] })
+    for (const node of growing) node.inputs[GROWING[node.class_type]!.name(at)] = [place, 0]
+  }
   return workflow
 }
 

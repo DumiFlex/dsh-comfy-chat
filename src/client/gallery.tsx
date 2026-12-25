@@ -28,6 +28,7 @@ function heading(group: GroupView, sources: ImageView[], t: Translate): string |
     case 'variation': return t(group.strength === 'big' ? 'group.big' : 'group.small', { from })
     case 'again': return t(group.change === undefined ? 'group.again' : 'group.prompt', { from })
     case 'finish': return t('group.finish', { from })
+    case 'combine': return t('group.combine', { from, change: group.change ?? '' })
     case 'edit': return t('group.edit', { from, change: group.change ?? '' })
   }
 }

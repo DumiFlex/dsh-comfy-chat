@@ -8,8 +8,8 @@ export const TURN_KEY = 'comfyChat'
 /** gone: it was made, and its file was deleted since. */
 /** "asking": the user reads the prompt before anything runs. */
 export type Status = 'asking' | 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'gone'
-export type GroupKind = 'generate' | 'again' | 'upscale' | 'variation' | 'edit' | 'finish'
-export type ImageKind = Exclude<GroupKind, 'again'> | 'source'
+export type GroupKind = 'generate' | 'again' | 'upscale' | 'variation' | 'edit' | 'combine' | 'finish'
+export type ImageKind = Exclude<GroupKind, 'again' | 'combine'> | 'source'
 
 export interface ImageView {
   id: string
@@ -33,6 +33,8 @@ export interface ImageView {
   workflow: string
   /** Made small and quick, to be finished if the user likes it. */
   draft?: boolean
+  /** Names of the styles and characters in it. */
+  presets?: string[]
   /** It is known how to make more of these. */
   again?: boolean
   /** The user does not want to see it in the chat. */
@@ -68,6 +70,8 @@ export interface SessionView {
   /** Whether edits follow instructions or repaint from a description. */
   editing: 'instruction' | 'description'
   wishes: Wishes
+  /** Names of the styles and characters set at the message box. */
+  presets: string[]
 }
 
 /** Chats whose images are all finished, since the last time a browser asked. */
@@ -76,9 +80,12 @@ export interface Finished { at: number; chats: { session: string; count: number;
 export const SHAPES = { square: [1, 1], portrait: [3, 4], tall: [9, 16], landscape: [4, 3], wide: [16, 9] } as const
 export type Shape = keyof typeof SHAPES
 /** What the user set at the message box for the new images of one chat. */
-export interface Wishes { shape?: Shape; count?: number; model?: string; drafts?: boolean; check?: boolean }
+export interface Wishes { shape?: Shape; count?: number; model?: string; drafts?: boolean; check?: boolean; /** Ids of styles and characters. */ presets?: string[] }
 /** What there is to choose from at the message box. */
-export interface Choices { models: ModelChoice[]; usual?: string; drafts: boolean; check: boolean }
+export interface Choices { models: ModelChoice[]; usual?: string; drafts: boolean; check: boolean; presets: Pick<Preset, 'id' | 'name' | 'kind'>[] }
+
+/** A style or a character the user saved, to be added to images by name. */
+export interface Preset { id: string; name: string; kind: 'style' | 'character'; words?: string; lora?: string; strength?: number; /** Its picture, as a load node takes it. */ picture?: string }
 
 /** An image on the page that shows the images of every chat. */
 export interface ShelfImage extends Pick<ImageView, 'id' | 'n' | 'prompt' | 'change' | 'width' | 'height' | 'workflow' | 'model'> {
@@ -97,6 +104,7 @@ export type Action =
   | { action: 'finish'; images?: string[] }
   | { action: 'vary'; strength: 'small' | 'big' }
   | { action: 'edit'; image: string; change: string; mask?: string; area?: Area; /** Something new goes into the marked area, instead of changing what is there. */ add?: boolean }
+  | { action: 'combine'; change: string }
   | { action: 'again'; image: string; prompt?: string; sameSeed?: boolean }
   | { action: 'retry'; image: string }
 

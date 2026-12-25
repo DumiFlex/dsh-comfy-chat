@@ -3,6 +3,7 @@
 
 import { choicesOf, inputSpecs } from './graph.ts'
 import type { ApiWorkflow, ObjectInfo } from './types.ts'
+import { fill, roundSize, withPictures, WorkflowError, type Analysis, type Values } from './workflow.ts'
 import type { Area } from '../wire.ts'
 
 export interface Editor { id: string; name: string; workflow: ApiWorkflow }
@@ -109,6 +110,43 @@ export function markedPrompt(id: string, change: string, add: boolean, { x, y, w
     ? `Add something new to <ref_image_0>, only inside the box <obj_1>: ${wish}. It fits completely inside <obj_1>, with matching light, shadows and style.`
     : `Edit <ref_image_0> only inside the box <obj_1>: ${wish}. Match the light, shadows and style.`
   return `${what} Keep all other parts of the image completely unchanged. ${JSON.stringify([{ id: 'obj_1', bbox, desc: change.trim() }])}`
+}
+
+/** People and chat models say "image 3" as the chat numbers them. An edit model only knows the order it gets them in. */
+export function pointed(id: string, change: string, numbers: number[]): string {
+  const place = (at: number): string => (id === 'edit:flux3-klein' ? `<ref_image_${at}>` : `image ${at + 1}`)
+  const ordered = change.replace(/\b(?:the )?(first|second|third|fourth) (?:image|picture|photo)\b/gi, (whole, word: string) => {
+    const at = ['first', 'second', 'third', 'fourth'].indexOf(word.toLowerCase())
+    return at < numbers.length ? place(at) : whole
+  })
+  // Both ways of pointing in one sentence would point twice.
+  if (ordered !== change) return ordered
+  return change.replace(/(?:\b(?:image|picture|photo|bild|foto|imagen|imagem)|изображени\p{L}*|画像|写真|图片|图像|图|図)\s*#?(\d+)(?!\d)/giu, (whole, n: string) => {
+    const at = numbers.indexOf(Number(n))
+    return at < 0 ? whole : place(at)
+  })
+}
+
+/** What an empty picture for this model is made with. */
+const BLANK: Record<string, string> = { 'edit:flux3-klein': 'EmptyFlux2LatentImage', 'edit:qwen-2511': 'EmptySD3LatentImage' }
+
+/** The job for one image from everything that is known about it. With portraits an edit model draws those characters into a new picture. */
+export function jobOf({ id, analysis, info, titles }: { id: string; analysis: Analysis; info: ObjectInfo; titles: Record<string, string> }, values: Values): ApiWorkflow {
+  const { portraits, width, height } = values
+  if (portraits === undefined || portraits.length === 0) return fill(analysis, values, info, titles)
+  const place = (at: number): string => (id === 'edit:flux3-klein' ? `<ref_image_${at}>` : `image ${at + 1}`)
+  const cast = portraits.map(({ name }, at) => `${name} is the character in ${place(at)}.`).join(' ')
+  const filled = fill(analysis, { ...values, prompt: values.prompt, image: portraits[0]!.picture }, info, titles)
+  const text = filled[analysis.prompt![0]]!.inputs
+  text[analysis.prompt![1]] = `${cast} Draw a completely new picture with the same face, hair and clothes: ${String(text[analysis.prompt![1]])}`
+  const workflow = withPictures(analysis, filled, portraits.map(({ picture }) => picture))
+  if (workflow === undefined) throw new WorkflowError(`At most 3 characters at a time.`)
+  const blank = BLANK[id]
+  if (blank !== undefined && info[blank] !== undefined && width !== undefined && height !== undefined) {
+    workflow.blank = { class_type: blank, inputs: { width: roundSize(width), height: roundSize(height), batch_size: 1 } }
+    workflow[analysis.sampler!]!.inputs.latent_image = ['blank', 0]
+  }
+  return workflow
 }
 
 export const EDITOR_NAMES = KNOWN.map(([, name]) => name).join(' or ')
