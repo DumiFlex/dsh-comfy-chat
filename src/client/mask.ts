@@ -1,5 +1,7 @@
 // Marks painted over a picture, and the mask ComfyUI gets from them.
 
+import type { Area } from '../wire.ts'
+
 /** Points are in parts of the picture's width and height, so they fit any size it is shown at. */
 export interface Stroke { size: number; points: [number, number][] }
 
@@ -25,6 +27,17 @@ export function paint(canvas: HTMLCanvasElement, strokes: Stroke[], color: strin
   context.clearRect(0, 0, canvas.width, canvas.height)
   context.strokeStyle = color
   draw(context, strokes, canvas.width, canvas.height)
+}
+
+/** The box around all marks, in parts of the picture's sides. */
+export function areaOf(strokes: Stroke[], width: number, height: number): Area {
+  const edges = strokes.flatMap(({ size, points }) => points.map(([x, y]) => {
+    const [across, down] = [size / 2, size * width / height / 2]
+    return [x - across, y - down, x + across, y + down].map((edge) => Math.min(1, Math.max(0, edge)))
+  }))
+  const side = (at: number, pick: (...all: number[]) => number): number => pick(...edges.map((edge) => edge[at]!))
+  const [x, y] = [side(0, Math.min), side(1, Math.min)]
+  return { x, y, width: side(2, Math.max) - x, height: side(3, Math.max) - y }
 }
 
 /**

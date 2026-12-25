@@ -1,6 +1,6 @@
 // The images of one reply, right under it.
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { TURN_KEY, type GroupView, type ImageView } from '../wire.ts'
 import { Icon } from './icons.tsx'
 import type { Translate } from './locales.ts'
@@ -43,6 +43,9 @@ function badge(image: ImageView, t: Translate, compare: boolean): string {
   }
 }
 
+/** Images are shown whole. Very wide and very tall ones stop at a shape that still leaves room for the buttons. */
+const ratioOf = (image: ImageView): number => Math.min(2.6, Math.max(0.6, (image.width ?? 1) / (image.height ?? 1)))
+
 function Tile({ image, picked, session, t, open, compare }: { compare: boolean; image: ImageView; picked: boolean; session: string; t: Translate; open: GalleryProps['open'] }): ReactNode {
   const { chat } = useChat(session)
   const [broken, setBroken] = useState<string>()
@@ -51,13 +54,12 @@ function Tile({ image, picked, session, t, open, compare }: { compare: boolean; 
   const done = image.status === 'done'
   const source = done || image.preview !== undefined ? imageUrl(image, true) : undefined
   const problem = broken !== undefined && broken === source && done ? t('gone') : image.error
-  const shape = image.width !== undefined && image.height !== undefined ? `${image.width} / ${image.height}` : undefined
   const label = making ? t('cancel', { n }) : done ? t(picked ? 'unpick' : 'pick', { n }) : `${t('image', { n })}, ${t(image.status as 'failed' | 'cancelled')}`
   const press = (): void => { void (making ? chat.cancel(image.id) : chat.pick(image.id)) }
   return (
-    <div className="dcc-tile" data-status={image.status} data-picked={picked || undefined}>
+    <div className="dcc-tile" data-status={image.status} data-picked={picked || undefined} style={{ '--dcc-ratio': ratioOf(image) } as CSSProperties}>
       <button type="button" className="dcc-pick" aria-label={label} title={label} aria-pressed={done ? picked : undefined} disabled={!making && !done} onClick={press}>
-        {source !== undefined && problem === undefined && <img src={source} alt="" loading="lazy" style={{ aspectRatio: shape }} onError={() => { setBroken(source) }} />}
+        {source !== undefined && problem === undefined && <img src={source} alt="" loading="lazy" onError={() => { setBroken(source) }} />}
         {image.status === 'running' && <span className="dcc-progress" style={{ width: `${(image.progress ?? 0) * 100}%` }} />}
       </button>
       {problem !== undefined && <p className="dcc-problem" title={problem}>{problem}</p>}
@@ -92,7 +94,7 @@ function Groups({ calls, session, t, open }: { calls: string[]; session: string;
         return (
           <section key={group.id} data-dcc-group={group.id} aria-label={title ?? names(group.images.map((image) => image.n), t)}>
             {title !== undefined && <div className="dcc-sub">{title}</div>}
-            <div className="dcc-grid">
+            <div className="dcc-grid" style={{ '--dcc-column': `${Math.round(150 * Math.sqrt(Math.max(...group.images.map(ratioOf))))}px` } as CSSProperties}>
               {group.images.map((image) => <Tile key={image.id} compare={compare} image={image} picked={view.picks.includes(image.id)} session={session} t={t} open={open} />)}
             </div>
           </section>

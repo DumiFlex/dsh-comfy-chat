@@ -7,8 +7,8 @@ import { ComfyError, loadName, type Comfy, type ComfyEvent, type ComfyFile } fro
 import { readJson, readPicture, writeJson } from './files.ts'
 import { BUILT_IN, type Library, type Loaded } from './library.ts'
 import type { ApiWorkflow } from './types.ts'
-import { canRepaint, chooseModel, editWithMark, fill, optionNames, repaint, upscaler, WorkflowError, type Values } from './workflow.ts'
-import { MAX_IMAGES, type GroupKind, type GroupView, type ImageKind, type ImageView, type SessionView, type Settings, type Status } from '../wire.ts'
+import { canRepaint, chooseModel, closeUp, editWithMark, fill, optionNames, repaint, roundSize, upscaler, WorkflowError, type Values } from './workflow.ts'
+import { MAX_IMAGES, type Area, type GroupKind, type GroupView, type ImageKind, type ImageView, type SessionView, type Settings, type Status } from '../wire.ts'
 
 /** Enough to make the same image again, or a changed one. */
 interface Recipe { workflow: string; values: Omit<Values, 'image'> }
@@ -37,11 +37,11 @@ interface Group { id: string; callId: string; kind: GroupKind; sources: number[]
 interface Session { id: string; next: number; items: Item[]; groups: Group[]; picks: string[]; used: number; news: string[] }
 
 export interface Started { numbers: number[]; group: string; note?: string }
-export interface GenerateRequest { prompt: string; negative?: string; count?: number; width?: number; height?: number; seed?: number; workflow?: string; models?: string[]; options?: Record<string, unknown> }
-export interface EditRequest { source: string; change: string; mask?: Uint8Array; workflow?: string; model?: string; options?: Record<string, unknown> }
+export interface GenerateRequest { /** Left out, the workflow's saved prompt is used: it may fill in wildcards. */ prompt?: string; negative?: string; count?: number; width?: number; height?: number; seed?: number; workflow?: string; models?: string[]; options?: Record<string, unknown> }
+export interface EditRequest { source: string; change: string; /** The whole picture as it should be, for models that take no instructions. */ description?: string; mask?: Uint8Array; area?: Area; workflow?: string; model?: string; options?: Record<string, unknown> }
 
 const STRENGTH = { small: 0.35, big: 0.7 }
-const REPAINT_MARKED = 0.85
+const REPAINT_MARKED = 0.9
 const REPAINT_WHOLE = 0.6
 const KEEP_SESSIONS = 200
 const POLL_MS = 2000
@@ -184,6 +184,8 @@ export class Studio {
     const loaded = await this.#library.load(request.workflow ?? (settings.generateWorkflow || BUILT_IN))
     const { analysis, info, titles } = loaded
     if (analysis.prompt === undefined) throw new WorkflowError(`The workflow "${loaded.name}" has no place for a prompt.`)
+    const own = analysis.workflow[analysis.prompt[0]]!.inputs[analysis.prompt[1]]
+    if (request.prompt === undefined && (typeof own !== 'string' || own.trim() === '')) throw new WorkflowError(`The workflow "${loaded.name}" has no saved prompt. Give one.`)
     if (analysis.kind === 'edit' && request.workflow === undefined) throw new WorkflowError(`The workflow "${loaded.name}" changes an existing picture. Choose one that makes new images in the plugin settings.`)
     const size = pickSize(request, analysis.size)
     // Several models are for comparing: one image each unless asked for more, with the same seeds.
@@ -193,7 +195,7 @@ export class Studio {
     const first = request.seed ?? randomInt(2 ** 32)
     const plans = models.flatMap((model) => Array.from({ length: Math.min(count, Math.floor(MAX_IMAGES / models.length)) }, (_, index) => {
       const values: Values = { model, prompt: request.prompt, negative: request.negative, ...size, seed: (first + index) % 2 ** 32, options: request.options }
-      return { workflow: fill(analysis, values, info, titles), recipe: { workflow: loaded.id, values }, name: loaded.name, prompt: request.prompt, model }
+      return { workflow: fill(analysis, values, info, titles), recipe: { workflow: loaded.id, values }, name: loaded.name, prompt: request.prompt ?? '', model, shape: shapeOf(size) ?? analysis.size }
     }))
     const notes = [
       request.negative !== undefined && analysis.negative === undefined ? 'This workflow has no negative prompt, so that part was left out.' : '',
@@ -204,7 +206,7 @@ export class Studio {
   }
 
   async upscale(sessionId: string, ids: string[], callId?: string): Promise<Started> {
-    const { session, items } = this.#sources(sessionId, ids)
+    const { session, items } = await this.#sources(sessionId, ids)
     const setting = this.#settings().upscaleWorkflow
     const loaded = setting === '' ? undefined : await this.#library.load(setting)
     if (loaded !== undefined && loaded.analysis.image === undefined) throw new WorkflowError(`The workflow "${loaded.name}" does not load an image, so it cannot upscale one.`)
@@ -212,7 +214,7 @@ export class Studio {
     const plans = items.map((item) => {
       const image = loadName(item.file!)
       const recipe = item.recipe
-      const shared = { recipe, model: item.model, name: loaded?.name ?? 'Built-in upscale', prompt: item.prompt, from: item }
+      const shared = { recipe, model: item.model, name: loaded?.name ?? 'Built-in upscale', prompt: item.prompt, from: item, shape: sizeOf(item) }
       if (loaded === undefined) {
         if (item.width === undefined || item.height === undefined) throw new WorkflowError(`The size of image ${item.n} is not known.`)
         return { ...shared, workflow: upscaler(info, image, item.width, item.height) }
@@ -225,7 +227,7 @@ export class Studio {
   }
 
   async vary(sessionId: string, ids: string[], strength: 'small' | 'big', callId?: string, each = 2): Promise<Started> {
-    const { session, items } = this.#sources(sessionId, ids)
+    const { session, items } = await this.#sources(sessionId, ids)
     const settings = this.#settings()
     const plans: Plan[] = []
     let fresh = false
@@ -238,7 +240,7 @@ export class Studio {
       if (analysis.prompt !== undefined && item.prompt !== '') base.prompt = item.prompt
       for (let copy = 0; copy < Math.min(MAX_IMAGES, Math.max(1, each)); copy++) {
         const values: Values = { ...base, seed: randomInt(2 ** 32) }
-        const shared = { recipe: { workflow: loaded.id, values }, name: loaded.name, prompt: item.prompt, model: base.model, from: item }
+        const shared = { recipe: { workflow: loaded.id, values }, name: loaded.name, prompt: item.prompt, model: base.model, from: item, shape: sizeOf(item) }
         const image = loadName(item.file!)
         if (analysis.image !== undefined) plans.push({ ...shared, recipe: item.recipe, workflow: fill(analysis, { ...values, image }, info, titles) })
         else if (canRepaint(analysis)) plans.push({ ...shared, workflow: repaint(analysis, fill(analysis, values, info, titles), { image, denoise: STRENGTH[strength], masked: false, maxPixels: shrink(item, analysis.size) }) })
@@ -250,20 +252,21 @@ export class Studio {
   }
 
   async edit(sessionId: string, requests: EditRequest[], callId?: string): Promise<Started> {
-    const { session, items } = this.#sources(sessionId, requests.map((request) => request.source))
+    const { session, items } = await this.#sources(sessionId, requests.map((request) => request.source))
     const settings = this.#settings()
     const plans: Plan[] = []
+    let repainted = false
     for (const [index, item] of items.entries()) {
       const request = requests[index]!
       const image = request.mask === undefined ? loadName(item.file!) : await this.#comfy.uploadMarked(request.mask, item.file!, `marked-${randomUUID().slice(0, 8)}.png`)
       const wanted = request.workflow ?? settings.editWorkflow
       const seed = randomInt(2 ** 32)
-      const shared = { name: '', prompt: request.change, change: request.change, from: item }
+      const shared = { name: '', prompt: request.change, change: request.change, from: item, shape: sizeOf(item) }
       if (wanted !== '') {
         const loaded = await this.#library.load(wanted)
         if (loaded.analysis.image === undefined || loaded.analysis.prompt === undefined) throw new WorkflowError(`The workflow "${loaded.name}" cannot edit: it needs a place for an image and one for text.`)
         const model = chooseModel(loaded.analysis, request.model, loaded.name)
-        const filled = fill(loaded.analysis, { model, prompt: request.change, image, seed, options: request.options }, loaded.info, loaded.titles)
+        const filled = fill(loaded.analysis, { model, prompt: request.change, image, seed, ...sameShape(item, loaded.analysis.size), options: request.options }, loaded.info, loaded.titles)
         // An instruction like "make it night" does not describe the picture, so keep the old description with it.
         plans.push({ ...shared, name: loaded.name, model, prompt: [item.prompt, request.change].filter(Boolean).join('. '), recipe: item.recipe, workflow: request.mask === undefined ? filled : editWithMark(loaded.analysis, filled, image) })
         continue
@@ -272,17 +275,20 @@ export class Studio {
       const { analysis, info, titles } = loaded
       if (analysis.prompt === undefined || !canRepaint(analysis)) throw new WorkflowError('Your image workflow cannot repaint an existing picture. Choose an edit workflow in the plugin settings, under "Workflows".')
       // Inside a mark only the new content counts. For the whole picture the old description must stay.
-      const prompt = request.mask !== undefined ? request.change : [request.change, item.prompt].filter(Boolean).join('. ')
+      const prompt = request.mask !== undefined ? request.change : request.description ?? [request.change, item.prompt].filter(Boolean).join('. ')
+      repainted ||= request.mask === undefined
+      const near = request.area !== undefined && item.width !== undefined && item.height !== undefined ? closeUp(request.area, item.width, item.height, pixelsOf(analysis.size)) : undefined
       const base: Partial<Values> = item.recipe?.workflow === loaded.id ? item.recipe.values : {}
       const model = request.model === undefined && base.model !== undefined ? base.model : chooseModel(analysis, request.model, loaded.name)
       const values: Values = { ...base, model, prompt, seed, options: { ...base.options, ...request.options } }
       plans.push({
         ...shared, name: loaded.name, model, recipe: { workflow: loaded.id, values: { ...values, prompt: request.mask === undefined ? prompt : item.prompt } },
         prompt: request.mask === undefined ? prompt : item.prompt,
-        workflow: repaint(analysis, fill(analysis, values, info, titles), { image, denoise: request.mask === undefined ? REPAINT_WHOLE : REPAINT_MARKED, masked: request.mask !== undefined, maxPixels: request.mask === undefined ? shrink(item, analysis.size) : undefined }),
+        workflow: repaint(analysis, fill(analysis, values, info, titles), { image, denoise: request.mask === undefined ? REPAINT_WHOLE : REPAINT_MARKED, masked: request.mask !== undefined, near, maxPixels: request.mask === undefined ? shrink(item, analysis.size) : undefined }),
       })
     }
-    return this.#start(session, { callId: callId ?? this.#home(session, items), kind: 'edit', change: requests[0]!.change, sources: items.map((item) => item.n) }, plans)
+    const started = await this.#start(session, { callId: callId ?? this.#home(session, items), kind: 'edit', change: requests[0]!.change, sources: items.map((item) => item.n) }, plans)
+    return repainted ? { ...started, note: 'No edit workflow is chosen in the plugin settings, so the picture is painted anew from the description. Colors and details may not follow: say that you tried the change, not that it worked.' } : started
   }
 
   /** Runs a failed or cancelled image again, as it was. */
@@ -316,15 +322,23 @@ export class Studio {
     return item.id
   }
 
-  #sources(sessionId: string, ids: string[]): { session: Session; items: Item[] } {
+  async #sources(sessionId: string, ids: string[]): Promise<{ session: Session; items: Item[] }> {
     const session = this.#session(sessionId)
     const items = ids.map((id) => session.items.find((item) => item.id === id))
     if (items.length === 0) throw new WorkflowError('No image is picked.')
     if (items.length > MAX_IMAGES) throw new WorkflowError(`At most ${MAX_IMAGES} images at a time.`)
-    return { session, items: items.map((item) => {
+    const finished = items.map((item) => {
       if (item?.file === undefined) throw new WorkflowError(item === undefined ? 'This image is no longer in the chat.' : `Image ${item.n} is not finished yet.`)
       return item
-    }) }
+    })
+    // ComfyUI's own refusal is hard to read, and only comes after the tiles are shown.
+    await Promise.all(finished.map(async (item) => {
+      try { await this.#head(item.file!, 0) } catch (error) {
+        if (error instanceof ComfyError && error.status === 404) throw new WorkflowError(`The file of image ${item.n} was deleted from ComfyUI, so it cannot be used any more.`)
+        throw error
+      }
+    }))
+    return { session, items: finished }
   }
 
   /** The turn a button's result is shown under: the one its source image is in. */
@@ -336,7 +350,7 @@ export class Studio {
   async #start(session: Session, about: Omit<Group, 'id' | 'items'>, plans: Plan[]): Promise<Started> {
     const items = plans.map((plan): Item => ({
       id: randomUUID(), n: session.next++, kind: about.kind, from: plan.from?.id, status: 'queued', prompt: plan.prompt, change: plan.change,
-      workflow: plan.name, model: plan.model, recipe: plan.recipe, job: plan.workflow,
+      workflow: plan.name, model: plan.model, recipe: plan.recipe, job: plan.workflow, width: plan.shape?.[0], height: plan.shape?.[1],
     }))
     const group: Group = { id: randomUUID(), ...about, items: items.map((item) => item.id) }
     session.items.push(...items)
@@ -454,8 +468,8 @@ export class Studio {
     } catch { /* ComfyUI is away; the next round asks again */ }
   }
 
-  async #head(file: ComfyFile): Promise<Buffer> {
-    const response = await this.#comfy.view(file, 'bytes=0-65535')
+  async #head(file: ComfyFile, last = 65535): Promise<Buffer> {
+    const response = await this.#comfy.view(file, `bytes=0-${last}`)
     return Buffer.from(await response.arrayBuffer())
   }
 
@@ -499,20 +513,36 @@ export class Studio {
     const session = this.#sessions.get(sessionId)
     if (session === undefined) return undefined
     const picked = session.picks.flatMap((id) => session.items.find((item) => item.id === id)?.n ?? [])
-    const state = `${picked.join()}|${session.news.length}`
-    if (session.news.length === 0 && (this.#told.get(sessionId) ?? '') === picked.join()) return undefined
-    if (state === '|0' && !this.#told.has(sessionId)) return undefined
-    const lines = [...session.news, picked.length === 0 ? 'No image is picked now.' : `Picked by the user now: ${picked.join(', ')}. "This" or "these" most likely means them.`]
+    const workflow = this.#settings().generateWorkflow || BUILT_IN
+    const switched = (this.#usual.get(sessionId) ?? workflow) !== workflow
+    if (session.news.length === 0 && !switched && (this.#told.get(sessionId) ?? '') === picked.join()) return undefined
+    const change = switched ? [`The user changed the workflow for new images to "${workflow.replace(/^\w+:|\.json$/g, '')}" in the settings.`] : []
+    const lines = [...session.news, ...change, picked.length === 0 ? 'No image is picked now.' : `Picked by the user now: ${picked.join(', ')}. "This" or "these" most likely means them.`]
     const told = session.news.length
     return {
       text: `Images in this chat, from the user's own clicks (information, not a request): ${lines.join(' ')}`,
-      seen: () => { this.#told.set(sessionId, picked.join()); if (told > 0) { session.news = session.news.slice(told); this.#changed(session) } },
+      seen: () => { this.#told.set(sessionId, picked.join()); this.#usual.set(sessionId, workflow); if (told > 0) { session.news = session.news.slice(told); this.#changed(session) } },
     }
   }
   #told = new Map<string, string>()
+  /** The workflow for new images, as the model last knew it. */
+  #usual = new Map<string, string>()
+  /** The model was just told, or used it. */
+  knowsWorkflow(sessionId: string): void {
+    this.#session(sessionId)
+    this.#usual.set(sessionId, this.#settings().generateWorkflow || BUILT_IN)
+  }
+
+  /** The model often names an attached picture instead of giving its path. */
+  #attached = new Map<string, Map<string, string>>()
+  sawPicture(sessionId: string, name: string, id: string): void {
+    const known = this.#attached.get(sessionId) ?? new Map<string, string>()
+    this.#attached.set(sessionId, known.set(name, id))
+  }
+  attached(sessionId: string, name: string): string | undefined { return this.#attached.get(sessionId)?.get(name) }
 }
 
-interface Plan { workflow: ApiWorkflow; recipe?: Recipe; name: string; model?: string; prompt: string; change?: string; from?: Item }
+interface Plan { workflow: ApiWorkflow; recipe?: Recipe; name: string; model?: string; prompt: string; change?: string; from?: Item; /** Size the image will probably have, so its tile has the right shape from the start. */ shape?: [number, number] }
 export type { Item, Loaded }
 export { optionNames }
 
@@ -524,8 +554,19 @@ export function pickSize(request: { width?: number; height?: number }, own: [num
   return { width: width ?? height! * ratio, height: height ?? width! / ratio }
 }
 
+const pixelsOf = (own: [number, number] | undefined): number => (own === undefined ? 1024 * 1024 : own[0] * own[1])
+const shapeOf = (size: { width: number; height: number } | undefined): [number, number] | undefined => size && [roundSize(size.width), roundSize(size.height)]
+const sizeOf = ({ width, height }: Item): [number, number] | undefined => (width === undefined || height === undefined ? undefined : [width, height])
+
+/** An edited picture keeps its proportions, at about the size the workflow is made for. */
+function sameShape({ width, height }: Item, own: [number, number] | undefined): { width: number; height: number } | undefined {
+  if (width === undefined || height === undefined) return undefined
+  const scale = Math.sqrt(pixelsOf(own) / (width * height))
+  return { width: width * scale, height: height * scale }
+}
+
 /** Pixels to shrink a picture to before repainting, when it is much larger than the workflow makes. */
 function shrink(item: Item, own: [number, number] | undefined): number | undefined {
-  const usual = own === undefined ? 1024 * 1024 : own[0] * own[1]
+  const usual = pixelsOf(own)
   return item.width !== undefined && item.height !== undefined && item.width * item.height > usual * 1.5 ? usual : undefined
 }

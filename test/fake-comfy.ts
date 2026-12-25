@@ -25,6 +25,8 @@ export interface FakeComfy {
   refuse?: object
   /** Answers only without the /api prefix, like very old versions. */
   old?: boolean
+  /** The files of finished images were deleted. */
+  gone?: boolean
   finish(id: string): void
   close(): Promise<void>
 }
@@ -54,6 +56,7 @@ export async function fakeComfy(): Promise<FakeComfy> {
     }
     if (path.startsWith('/history/')) return send(fake.history)
     if (path === '/queue') return send({ queue_running: [], queue_pending: fake.jobs.filter(({ id }) => fake.history[id] === undefined).map(({ id }, index) => [index, id]) })
+    if (path === '/view' && fake.gone === true) return send({}, 404)
     if (path === '/view') { res.writeHead(200); res.end(png(512, 512)); return }
     if (path.startsWith('/upload/')) return send({ name: 'stored.png', subfolder: 'dsh-comfy-chat', type: 'input' })
     return send({})

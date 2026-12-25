@@ -5,10 +5,11 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Comfy } from './comfy.ts'
 import { service } from './dsh.ts'
 import { readPicture } from './files.ts'
+import { isRecord } from './graph.ts'
 import type { Library } from './library.ts'
 import type { Studio } from './studio.ts'
 import { WorkflowError } from './workflow.ts'
-import { ID, ROUTE, type Action, type Connection } from '../wire.ts'
+import { ID, ROUTE, type Action, type Area, type Connection } from '../wire.ts'
 
 export interface RouteContext { comfy: Comfy; studio: Studio; library: Library }
 
@@ -89,6 +90,12 @@ export async function handle(ctx: Context, { comfy, studio, library }: RouteCont
   }
 }
 
+function areaOf(area: Area | undefined): Area | undefined {
+  if (!isRecord(area)) return undefined
+  const { x, y, width, height } = area
+  return [x, y, width, height].every((part) => typeof part === 'number' && part >= 0 && part <= 1) && width > 0 && height > 0 ? { x, y, width, height } : undefined
+}
+
 async function act(studio: Studio, session: string, action: Action): Promise<void> {
   const picks = studio.view(session).picks
   const numbers = (ids: string[]): string => studio.resolveIds(session, ids).join(', ')
@@ -108,7 +115,7 @@ async function act(studio: Studio, session: string, action: Action): Promise<voi
       const mask = typeof action.mask === 'string' ? Buffer.from(action.mask.replace(/^data:image\/png;base64,/, ''), 'base64') : undefined
       if (mask !== undefined && readPicture(mask)?.mediaType !== 'image/png') throw new WorkflowError('The marked area could not be read.')
       const from = numbers([action.image])
-      const { numbers: made } = await studio.edit(session, [{ source: action.image, change: action.change.trim(), mask }])
+      const { numbers: made } = await studio.edit(session, [{ source: action.image, change: action.change.trim(), mask, area: mask === undefined ? undefined : areaOf(action.area) }])
       return studio.note(session, `The user edited ${from} into ${made.join(', ')} ("${action.change.trim().slice(0, 200)}"${mask === undefined ? '' : ', only in an area they marked'}).`)
     }
     case 'retry': return studio.retry(session, String(action.image))

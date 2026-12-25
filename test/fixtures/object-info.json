@@ -682,5 +682,399 @@
    "CONDITIONING"
   ],
   "output_node": false
+ },
+ "ImageCrop": {
+  "input": {
+   "required": {
+    "image": [
+     "IMAGE",
+     {}
+    ],
+    "width": [
+     "INT",
+     {
+      "default": 512,
+      "min": 1,
+      "max": 16384,
+      "step": 1
+     }
+    ],
+    "height": [
+     "INT",
+     {
+      "default": 512,
+      "min": 1,
+      "max": 16384,
+      "step": 1
+     }
+    ],
+    "x": [
+     "INT",
+     {
+      "default": 0,
+      "min": 0,
+      "max": 16384,
+      "step": 1
+     }
+    ],
+    "y": [
+     "INT",
+     {
+      "default": 0,
+      "min": 0,
+      "max": 16384,
+      "step": 1
+     }
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "image",
+    "width",
+    "height",
+    "x",
+    "y"
+   ]
+  },
+  "output": [
+   "IMAGE"
+  ],
+  "output_node": false
+ },
+ "CropMask": {
+  "input": {
+   "required": {
+    "mask": [
+     "MASK",
+     {}
+    ],
+    "x": [
+     "INT",
+     {
+      "default": 0,
+      "min": 0,
+      "max": 16384,
+      "step": 1
+     }
+    ],
+    "y": [
+     "INT",
+     {
+      "default": 0,
+      "min": 0,
+      "max": 16384,
+      "step": 1
+     }
+    ],
+    "width": [
+     "INT",
+     {
+      "default": 512,
+      "min": 1,
+      "max": 16384,
+      "step": 1
+     }
+    ],
+    "height": [
+     "INT",
+     {
+      "default": 512,
+      "min": 1,
+      "max": 16384,
+      "step": 1
+     }
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "mask",
+    "x",
+    "y",
+    "width",
+    "height"
+   ]
+  },
+  "output": [
+   "MASK"
+  ],
+  "output_node": false
+ },
+ "ConditioningZeroOut": {
+  "input": {
+   "required": {
+    "conditioning": [
+     "CONDITIONING"
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "conditioning"
+   ]
+  },
+  "output": [
+   "CONDITIONING"
+  ],
+  "output_node": false
+ },
+ "WP_Context": {
+  "input": {
+   "required": {
+    "seed": [
+     "INT",
+     {
+      "default": 0,
+      "min": 0,
+      "max": 18446744073709551615,
+      "control_after_generate": true
+     }
+    ],
+    "wp_modules": [
+     "WP_CONTEXT_MODULES",
+     {
+      "socketless": true
+     }
+    ]
+   },
+   "optional": {
+    "upstream": [
+     "PIPELINE_CONTEXT",
+     {}
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "seed",
+    "wp_modules"
+   ],
+   "optional": [
+    "upstream"
+   ]
+  },
+  "output": [
+   "PIPELINE_CONTEXT"
+  ],
+  "output_node": false
+ },
+ "WP_PromptAssembler": {
+  "input": {
+   "required": {
+    "context": [
+     "PIPELINE_CONTEXT",
+     {}
+    ],
+    "template": [
+     "STRING",
+     {
+      "widgetType": "WP_TEMPLATE_EDITOR",
+      "default": "",
+      "multiline": true
+     }
+    ]
+   },
+   "optional": {
+    "negative_template": [
+     "STRING",
+     {
+      "widgetType": "WP_TEMPLATE_EDITOR",
+      "default": "$negatives",
+      "multiline": true
+     }
+    ],
+    "wp_frames": [
+     "WP_ASSEMBLER_FRAMES",
+     {
+      "default": "",
+      "socketless": true
+     }
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "context",
+    "template"
+   ],
+   "optional": [
+    "negative_template",
+    "wp_frames"
+   ]
+  },
+  "output": [
+   "STRING",
+   "STRING"
+  ],
+  "output_node": false
+ },
+ "WP_VarToInt": {
+  "input": {
+   "required": {
+    "context": [
+     "PIPELINE_CONTEXT",
+     {}
+    ],
+    "wp_var_name": [
+     "WP_VAR_PICKER",
+     {
+      "socketless": true
+     }
+    ],
+    "index": [
+     "INT",
+     {
+      "default": 0,
+      "min": 0,
+      "max": 999
+     }
+    ],
+    "default": [
+     "INT",
+     {
+      "default": 0,
+      "min": -9223372036854775807,
+      "max": 9223372036854775807
+     }
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "context",
+    "wp_var_name",
+    "index",
+    "default"
+   ]
+  },
+  "output": [
+   "INT"
+  ],
+  "output_node": false
+ },
+ "WP_SeedList": {
+  "input": {
+   "required": {
+    "base_seed": [
+     "INT",
+     {
+      "default": 0,
+      "min": 0,
+      "max": 1125899906842623,
+      "control_after_generate": true
+     }
+    ],
+    "count": [
+     "INT",
+     {
+      "default": 4,
+      "min": 1,
+      "max": 999
+     }
+    ],
+    "wp_seed_list_config": [
+     "WP_SEED_LIST_CONFIG",
+     {
+      "default": "{}",
+      "socketless": true
+     }
+    ]
+   },
+   "optional": {
+    "loop_config": [
+     "WP_CONTEXT_LOOP_CONFIG",
+     {}
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "base_seed",
+    "count",
+    "wp_seed_list_config"
+   ],
+   "optional": [
+    "loop_config"
+   ]
+  },
+  "output": [
+   "INT"
+  ],
+  "output_node": false
+ },
+ "ReferenceMultiLatent": {
+  "input": {
+   "required": {
+    "positive": [
+     "CONDITIONING",
+     {}
+    ],
+    "negative": [
+     "CONDITIONING",
+     {}
+    ],
+    "vae": [
+     "VAE",
+     {}
+    ],
+    "image_1": [
+     "IMAGE",
+     {}
+    ]
+   },
+   "optional": {
+    "image_2": [
+     "IMAGE",
+     {}
+    ]
+   }
+  },
+  "input_order": {
+   "required": [
+    "positive",
+    "negative",
+    "vae",
+    "image_1"
+   ],
+   "optional": [
+    "image_2"
+   ]
+  },
+  "output": [
+   "CONDITIONING",
+   "CONDITIONING"
+  ],
+  "output_node": false
+ },
+ "WP_Toggles": {
+  "input": {
+   "required": {},
+   "optional": {
+    "upstream": [
+     "PIPELINE_CONTEXT",
+     {}
+    ],
+    "wp_toggles": [
+     "WP_TOGGLES",
+     {
+      "default": "",
+      "socketless": true
+     }
+    ]
+   }
+  },
+  "input_order": {
+   "required": [],
+   "optional": [
+    "upstream",
+    "wp_toggles"
+   ]
+  },
+  "output": [
+   "PIPELINE_CONTEXT",
+   "BOOLEAN"
+  ],
+  "output_node": false
  }
 }

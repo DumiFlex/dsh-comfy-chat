@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
 import { fromDsh } from './config.ts'
 import { sessionIdOf, type AgentLike } from './dsh.ts'
+import { isRecord } from './graph.ts'
 import type { Studio } from './studio.ts'
 import { ID } from '../wire.ts'
 
@@ -23,6 +24,14 @@ export async function messageMaker(): Promise<MakeMessage> {
   return (input) => Object.freeze({ id: randomUUID(), role: 'user', ...input })
 }
 
+function picturesIn(message: unknown): { name: string; id: string }[] {
+  const content = isRecord(message) && Array.isArray(message.content) ? message.content : []
+  return content.flatMap((part) => {
+    const attachment = isRecord(part) && isRecord(part.attachment) ? part.attachment : {}
+    return typeof attachment.name === 'string' && typeof attachment.attachmentId === 'string' ? [{ name: attachment.name, id: attachment.attachmentId }] : []
+  })
+}
+
 export function registerNotice(ctx: Context, studio: Studio): void {
   let maker: Promise<MakeMessage> | undefined
   type Decision = { kind: 'enter'; messages: unknown[] } | { kind: 'reject' }
@@ -32,6 +41,7 @@ export function registerNotice(ctx: Context, studio: Studio): void {
     if (decision.kind === 'reject') return decision
     // An error in this hook would fail the user's whole turn.
     try {
+      for (const { name, id } of decision.messages.flatMap(picturesIn)) studio.sawPicture(sessionIdOf(agent), name, id)
       const news = studio.briefing(sessionIdOf(agent))
       if (news === undefined) return decision
       const make = await (maker ??= messageMaker())

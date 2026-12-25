@@ -3,7 +3,7 @@
 
 import { activeSpecs, choicesOf, inputSpecs, isLink, isRecord, prune } from './graph.ts'
 import type { ApiWorkflow, ObjectInfo } from './types.ts'
-import type { ModelChoice, Spot, SpotView, WorkflowKind, WorkflowSetup } from '../wire.ts'
+import type { Area, ModelChoice, Spot, SpotView, WorkflowKind, WorkflowSetup } from '../wire.ts'
 
 export type SpotRef = [node: string, input: string]
 
@@ -16,6 +16,8 @@ export interface Analysis {
   prompt?: SpotRef
   negative?: SpotRef
   image?: SpotRef
+  /** Every place the source picture goes: other pictures saved in an edit workflow would show up in the result. */
+  pictures: SpotRef[]
   /** Every width and height pair that sets the picture size. */
   sizes: { width: SpotRef; height: SpotRef }[]
   size?: [number, number]
@@ -96,7 +98,7 @@ function holder(workflow: ApiWorkflow, info: ObjectInfo, ref: SpotRef, type: Spo
   return undefined
 }
 
-const TEXT_NAMES = /^(text|prompt|value|string|positive|negative|text_g|t5xxl|clip_l|user_prompt|instruction)$/i
+const TEXT_NAMES = /^(text|prompt|template|value|string|positive|negative|text_g|t5xxl|clip_l|user_prompt|instruction)$/i
 /** Standing instructions for a prompt-writing model, not the prompt itself. */
 const INSTRUCTIONS = /^\s*you are an? /i
 
@@ -104,16 +106,18 @@ const INSTRUCTIONS = /^\s*you are an? /i
 function textBox(workflow: ApiWorkflow, info: ObjectInfo, start: string, side: 'positive' | 'negative' = 'positive'): SpotRef | undefined {
   const order = upstream(workflow, start, (from, input) => {
     const type = specOf(info, workflow, [from, input])?.[0]
-    // One node can take both texts; stay on the side that was asked for.
-    if (/negative/i.test(input) !== (side === 'negative') && Object.keys(workflow[from]!.inputs).some((name) => /^negative/i.test(name)) && type === 'STRING') return true
+    // An emptied side says nothing about the prompt.
+    if (/ZeroOut/i.test(workflow[from]!.class_type)) return true
+    // One node can take both sides; stay on the one that was asked for.
+    if (/negative/i.test(input) !== (side === 'negative') && Object.keys(workflow[from]!.inputs).some((name) => /^negative/i.test(name)) && (type === 'STRING' || /^(positive|negative)$/i.test(input))) return true
     return type === 'IMAGE' || type === 'LATENT' || type === 'MODEL' || type === 'CLIP' || type === 'VAE' || type === 'MASK' || type === 'CONTROL_NET'
   })
   const named: SpotRef[] = []
   const others: SpotRef[] = []
   for (const id of order) {
-    if (/ZeroOut/i.test(workflow[id]!.class_type)) return undefined
     const inputs = workflow[id]!.inputs
-    if (side === 'negative' && typeof inputs.negative_prompt === 'string') return [id, 'negative_prompt']
+    const negative = side === 'negative' ? Object.keys(inputs).find((name) => /^negative/i.test(name) && typeof inputs[name] === 'string') : undefined
+    if (negative !== undefined) return [id, negative]
     for (const [name, value] of Object.entries(inputs)) {
       if (typeof value !== 'string' || typeOf(specOf(info, workflow, [id, name])) !== 'text') continue
       if (side === 'positive' && /negative/i.test(name)) continue
@@ -178,7 +182,9 @@ export function analyze(full: ApiWorkflow, info: ObjectInfo, setup: WorkflowSetu
   const images = Object.keys(workflow).flatMap((id) => activeSpecs(info, workflow[id]!)
     .filter(([name, spec]) => typeOf(spec) === 'image' && typeof workflow[id]!.inputs[name] === 'string')
     .map(([name]): SpotRef => [id, name]))
-  const image = has(setup.image) ?? images[0]
+  const chosen = has(setup.image)
+  const image = chosen ?? images[0]
+  const pictures = chosen !== undefined ? [chosen] : images.filter(([id]) => info[workflow[id]!.class_type]?.output?.includes('IMAGE') === true || id === image![0])
 
   const read = (ref: SpotRef): unknown => workflow[ref[0]]!.inputs[ref[1]]
   const pairs = upstream(workflow, sampler ?? output)
@@ -204,7 +210,7 @@ export function analyze(full: ApiWorkflow, info: ObjectInfo, setup: WorkflowSetu
     // A seed of a text model only rewrites the prompt; leave it alone.
     if (info[node.class_type]?.output?.[0] === 'STRING') continue
     for (const name of Object.keys(node.inputs)) {
-      if (!/^(seed|noise_seed)$/i.test(name)) continue
+      if (!/^(noise_|base_)?seed$/i.test(name)) continue
       const ref = holder(workflow, info, [id, name], 'number')
       if (ref !== undefined) seeds.set(spotOf(ref), ref)
     }
@@ -213,7 +219,7 @@ export function analyze(full: ApiWorkflow, info: ObjectInfo, setup: WorkflowSetu
   const model = has(setup.model) ?? findModel(workflow, info, sampler)
 
   const kind: WorkflowKind = image === undefined ? (prompt === undefined ? 'other' : 'generate') : prompt === undefined ? 'upscale' : 'edit'
-  const result: Analysis = { workflow, kind, output, sampler, prompt, negative, image, sizes, size, sizeLinks, seeds: [...seeds.values()], options: [], model, models: model && modelsOf(workflow, info, model, setup) }
+  const result: Analysis = { workflow, kind, output, sampler, prompt, negative, image, pictures, sizes, size, sizeLinks, seeds: [...seeds.values()], options: [], model, models: model && modelsOf(workflow, info, model, setup) }
   result.options = setup.options !== undefined
     ? setup.options.map(has).filter((ref): ref is SpotRef => ref !== undefined)
     : defaultOptions(result, info)
@@ -252,6 +258,8 @@ function modelsOf(workflow: ApiWorkflow, info: ObjectInfo, ref: SpotRef, setup: 
 /** For the settings page: every file the model input takes. */
 export const modelChoices = ({ workflow, model, models }: Analysis, info: ObjectInfo): { own: string; all: string[] } | undefined =>
   model === undefined || models === undefined ? undefined : { own: models.own, all: modelFiles(workflow, info, model) }
+
+const MODEL_FILE = /\.(safetensors|ckpt|pt|pth|bin|gguf|sft|onnx)$/i
 
 /** A model file without its folder and ending, as people say it. */
 export const modelName = (file: string): string => file.replace(/^.*[\\/]/, '').replace(/\.(safetensors|ckpt|pt|pth|bin|gguf|sft)$/i, '')
@@ -346,7 +354,7 @@ export function fill(analysis: Analysis, values: Values, info: ObjectInfo, title
   if (values.negative !== undefined && analysis.negative !== undefined) set(analysis.negative, values.negative)
   if (values.image !== undefined) {
     if (analysis.image === undefined) throw new WorkflowError('This workflow does not load an image.')
-    set(analysis.image, values.image)
+    for (const ref of analysis.pictures) set(ref, values.image)
   }
   if (values.width !== undefined && values.height !== undefined) {
     for (const pair of analysis.sizes) { set(pair.width, roundSize(values.width)); set(pair.height, roundSize(values.height)) }
@@ -375,11 +383,27 @@ export function fill(analysis: Analysis, values: Values, info: ObjectInfo, title
   const last = workflow[analysis.output]!
   if (last.class_type === 'PreviewImage' && info.SaveImage !== undefined) {
     last.class_type = 'SaveImage'
-    last.inputs.filename_prefix = 'dsh-comfy-chat/image'
+    last.inputs.filename_prefix = ''
   }
+  // The folders a workflow saves to are for work done in ComfyUI itself.
+  if ('filename_prefix' in last.inputs) last.inputs.filename_prefix = 'dsh-comfy-chat/image'
   // One job makes one image: each gets its own seed, preview and cancel button.
   for (const node of Object.values(workflow)) if (typeof node.inputs.batch_size === 'number') node.inputs.batch_size = 1
+  const missing = missingFiles(workflow, info)
+  if (missing.length > 0) throw new WorkflowError(`This ComfyUI does not have ${missing.join(', ')}, which the workflow needs.`)
   return workflow
+}
+
+/** Model files a workflow names that this ComfyUI does not have. */
+export function missingFiles(workflow: ApiWorkflow, info: ObjectInfo): string[] {
+  const missing = new Set<string>()
+  for (const node of Object.values(workflow)) {
+    for (const [name, spec] of activeSpecs(info, node)) {
+      const value = node.inputs[name]
+      if (typeof value === 'string' && MODEL_FILE.test(value) && choicesOf(spec)?.includes(value) === false) missing.add(value)
+    }
+  }
+  return [...missing]
 }
 
 let made = 0
@@ -398,6 +422,24 @@ export interface Repaint {
   masked: boolean
   /** Shrink the source to about this many pixels first; big pictures are slow and drift. */
   maxPixels?: number
+  /** Work on this part of the picture only, enlarged. Models draw small things badly or not at all. */
+  near?: CloseUp
+}
+
+export interface CloseUp extends Area { scaledWidth: number; scaledHeight: number }
+
+/** The part of a picture around a mark, in pixels, and the size to work on it. `mark` is in parts of the picture's sides. */
+export function closeUp(mark: Area, width: number, height: number, pixels: number): CloseUp | undefined {
+  // Along one side: the mark, room to see what is around it, and never narrower than half the other side.
+  const room = (part: number, side: number): number => Math.max(part * side * 2, 256)
+  let [w, h] = [room(mark.width, width), room(mark.height, height)]
+  w = Math.min(width, Math.max(w, h / 2))
+  h = Math.min(height, Math.max(h, w / 2))
+  ;[w, h] = [Math.floor(w), Math.floor(h)]
+  if (w * h > width * height * 0.6) return undefined
+  const start = (from: number, part: number, side: number, size: number): number => Math.round(Math.min(side - size, Math.max(0, (from + part / 2) * side - size / 2)))
+  const scale = Math.sqrt(pixels / (w * h))
+  return { x: start(mark.x, mark.width, width, w), y: start(mark.y, mark.height, height, h), width: w, height: h, scaledWidth: roundSize(w * scale), scaledHeight: roundSize(h * scale) }
 }
 
 /** Whether a picture can be fed into this workflow in place of the empty start. */
@@ -426,11 +468,17 @@ export function repaint(analysis: Analysis, filled: ApiWorkflow, how: Repaint): 
   if (sampler === undefined || vae === undefined || !canRepaint(analysis)) throw new WorkflowError('This workflow cannot start from a picture.')
   const source = add(workflow, 'LoadImage', { image: how.image })
   let pixels: [string, number] = [source, 0]
-  if (how.maxPixels !== undefined) {
+  let mask: [string, number] = [source, 1]
+  const { near } = how
+  if (near !== undefined) {
+    const { x, y, width, height } = near
+    pixels = [add(workflow, 'ImageScale', { image: [add(workflow, 'ImageCrop', { image: pixels, x, y, width, height }), 0], upscale_method: 'lanczos', width: near.scaledWidth, height: near.scaledHeight, crop: 'disabled' }), 0]
+    mask = [add(workflow, 'CropMask', { mask, x, y, width, height }), 0]
+  } else if (how.maxPixels !== undefined) {
     pixels = [add(workflow, 'ImageScaleToTotalPixels', { image: pixels, upscale_method: 'lanczos', megapixels: Math.max(0.01, how.maxPixels / (1024 * 1024)), resolution_steps: 16 }), 0]
   }
   let latent: [string, number] = [add(workflow, 'VAEEncode', { pixels, vae }), 0]
-  if (how.masked) latent = [add(workflow, 'SetLatentNoiseMask', { samples: latent, mask: [source, 1] }), 0]
+  if (how.masked) latent = [add(workflow, 'SetLatentNoiseMask', { samples: latent, mask }), 0]
 
   const inputs = workflow[sampler]!.inputs
   inputs.latent_image = latent
@@ -440,7 +488,7 @@ export function repaint(analysis: Analysis, filled: ApiWorkflow, how: Repaint): 
     inputs.add_noise = 'enable'
     inputs.start_at_step = Math.min(Number(inputs.steps) - 1, Math.round(Number(inputs.steps) * (1 - how.denoise)))
   }
-  if (how.masked) keepOutside(workflow, output, [source, 0], [source, 1])
+  if (how.masked) keepOutside(workflow, output, [source, 0], mask, near)
   return workflow
 }
 
@@ -448,11 +496,13 @@ export function repaint(analysis: Analysis, filled: ApiWorkflow, how: Repaint): 
  * Puts the new picture back over the original through the mark, so everything
  * outside stays exactly as it was. The model alone never guarantees that.
  */
-export function keepOutside(workflow: ApiWorkflow, output: string, original: [string, number], mask: [string, number]): void {
+export function keepOutside(workflow: ApiWorkflow, output: string, original: [string, number], mask: [string, number], near?: Area): void {
   const node = workflow[output]!
   const name = Object.keys(node.inputs).find((key) => key === 'images' || key === 'image') ?? Object.keys(node.inputs).find((key) => isLink(node.inputs[key]))
   if (name === undefined || !isLink(node.inputs[name])) return
-  node.inputs[name] = [add(workflow, 'ImageCompositeMasked', { destination: original, source: node.inputs[name], x: 0, y: 0, resize_source: true, mask }), 0]
+  // "resize_source" stretches to the whole picture, so a part is brought to its size first.
+  const made = near === undefined ? node.inputs[name] : [add(workflow, 'ImageScale', { image: node.inputs[name], upscale_method: 'lanczos', width: near.width, height: near.height, crop: 'disabled' }), 0]
+  node.inputs[name] = [add(workflow, 'ImageCompositeMasked', { destination: original, source: made, x: near?.x ?? 0, y: near?.y ?? 0, resize_source: near === undefined, mask }), 0]
 }
 
 /** An edit workflow gets the marked area through its load node; the rest of the picture is put back afterwards. */

@@ -31,11 +31,15 @@ The chat model does not see the images unless you ask it to look, because each o
 
 Without any setup the plugin uses the first checkpoint ComfyUI has. For better results, choose one of your own workflows for new images, editing, upscaling and variations. Workflows saved in ComfyUI are listed by themselves, subgraphs included, and you can import workflow files.
 
-The plugin finds the prompt, negative prompt, size, seed and source picture by itself. Under **Set up a workflow** you can correct that, choose which other values the chat model may change (steps and guidance by default), and leave it a note, such as "good for portraits, write short prompts".
+The plugin finds the prompt, negative prompt, size, seed and source picture by itself. A prompt that fills in wildcards works too: ask to run the workflow with its own prompt. Under **Set up a workflow** you can correct that, choose which other values the chat model may change (steps and guidance by default), and leave it a note, such as "good for portraits, write short prompts".
 
 **Several models for one workflow:** tick the ones that fit it under **Set up a workflow**, choose the usual one, and add a note such as "anime". Then ask for *"the anime model"*, or *"the same with each model"* to see them side by side. The chat model can only use models you ticked, because a model of another family fails in the same workflow.
 
-An edit model such as Qwen Image Edit or FLUX Kontext follows instructions much better than the automatic way, which repaints the picture with the model that made it.
+**Other pictures saved in an edit workflow** are replaced by the one you are editing, so nobody slips into the result. If a second picture should stay, choose the one to replace under **Set up a workflow**.
+
+Workflows that need a model file you don't have are left out of what the chat model can use, and it is told which file is missing.
+
+An edit model such as Qwen Image Edit or FLUX Kontext follows instructions much better than the automatic way, which repaints the picture from a description with the model that made it. That way is fine for a new mood or for adding something in a marked area, and poor at "the same, but the wall is blue".
 
 ## Settings
 
@@ -51,14 +55,19 @@ An edit model such as Qwen Image Edit or FLUX Kontext follows instructions much 
 ## Good to know
 
 - The browser never talks to ComfyUI. DSH fetches the images, so ComfyUI needs no special start options, and the address and key stay on the DSH side.
-- Images stay in ComfyUI's output folder. If you delete them there, the chat can no longer show them.
+- Images are saved in `dsh-comfy-chat` in ComfyUI's output folder, whatever folder the workflow uses in ComfyUI. If you delete them there, the chat can no longer show them.
 - The plugin only reads pictures that are attached in DSH or inside the chat's folder.
 - It leaves DSH's attachments and drafts alone and is made to work next to [Clean Paste](https://github.com/DumiFlex/dsh-clean-paste), Claude style and better sidebar.
 - Images only for now: no video or audio.
 
 ## What has been tested
 
-In DSH 0.3.0-rc.4 in the browser with ComfyUI 0.50.0, on Linux, with Clean Paste, Claude style and better sidebar turned on. Those runs used a small stand-in for the image model and a scripted chat model. Real image models, a real chat model and the DSH desktop app have not been tested yet.
+In the browser, always with Clean Paste, Claude style and better sidebar turned on:
+
+- On Windows with DSH 0.3.0-rc.3, ComfyUI 0.49.0, real image models and Claude as the chat model: making, upscaling, varying and editing images, marked areas, several models side by side, cancelling, and restarting DSH.
+- On Linux with DSH 0.3.0-rc.4, ComfyUI 0.50.0 and stand-ins for both models: the same, and two of the example workflows of [Wildcard Pipeline](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline).
+
+The DSH desktop app has not been tested yet.
 
 ## Development
 

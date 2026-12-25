@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from '
 import type { ImageView } from '../wire.ts'
 import { Icon } from './icons.tsx'
 import type { Translate } from './locales.ts'
-import { maskOf, paint, type Stroke } from './mask.ts'
+import { areaOf, maskOf, paint, type Stroke } from './mask.ts'
 import { allImages, downloadUrl, family, imageUrl, reveal, showImage, useChat, useShownImage } from './store.ts'
 
 const MARK_COLOR = 'rgb(65, 118, 230)'
@@ -69,8 +69,8 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
 
   const apply = async (): Promise<void> => {
     if (!ready) return
-    const mask = strokes.length > 0 && base.width !== undefined && base.height !== undefined ? maskOf(strokes, base.width, base.height) : undefined
-    const group = await chat.act({ action: 'edit', image: base.id, change: change.trim(), mask })
+    const marked = strokes.length > 0 && base.width !== undefined && base.height !== undefined ? { mask: maskOf(strokes, base.width, base.height), area: areaOf(strokes, base.width, base.height) } : {}
+    const group = await chat.act({ action: 'edit', image: base.id, change: change.trim(), ...marked })
     if (group === undefined) return
     setChange('')
     const made = chat.state.view?.groups.find((one) => one.id === group)?.images[0]

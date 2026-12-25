@@ -20,11 +20,11 @@ export const CSS = `
 .dcc-actions{display:flex;flex-wrap:wrap;gap:6px}
 
 .dcc-gallery{display:flex;flex-direction:column;gap:16px;margin:12px 0}
-.dcc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;align-items:start}
+.dcc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--dcc-column)),1fr));gap:10px;align-items:start}
 .dcc-tile{position:relative;border-radius:12px;min-width:0}
-.dcc-pick{display:grid;place-items:center;position:relative;width:100%;aspect-ratio:1;padding:0;border:0;border-radius:12px;overflow:hidden;background:var(--dcc-fill);cursor:pointer}
+.dcc-pick{display:grid;place-items:center;position:relative;width:100%;aspect-ratio:var(--dcc-ratio);padding:0;border:0;border-radius:12px;overflow:hidden;background:var(--dcc-fill);cursor:pointer}
 .dcc-pick:disabled{cursor:default}
-.dcc-pick img{display:block;width:100%;height:100%;object-fit:cover}
+.dcc-pick img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .dcc-tile[data-picked] .dcc-pick{box-shadow:0 0 0 3px var(--dcc-accent)}
 .dcc-tile[data-status=queued] .dcc-pick{animation:dcc-wait 1.6s ease-in-out infinite alternate}
 @keyframes dcc-wait{to{opacity:.55}}
@@ -89,7 +89,7 @@ export const CSS = `
 .dcc-setup{padding:12px 0 4px}
 .dcc-options{min-width:0;margin:12px 0;padding:4px 0;border:1px solid var(--dcc-line);border-radius:9px}
 /* A shadow at an edge while there is more behind it: the first two layers move with the list and cover it at the end. */
-.dcc-list{display:flex;flex-direction:column;gap:2px;max-height:420px;padding:4px 12px;overflow-y:auto;background:linear-gradient(var(--dcc-base) 40%,transparent) top/100% 36px no-repeat local,linear-gradient(transparent,var(--dcc-base) 60%) bottom/100% 36px no-repeat local,linear-gradient(color-mix(in srgb,var(--dcc-ink) 18%,transparent),transparent) top/100% 10px no-repeat scroll,linear-gradient(transparent,color-mix(in srgb,var(--dcc-ink) 18%,transparent)) bottom/100% 10px no-repeat scroll}
+.dcc-list{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dcc-ink) 40%,transparent) transparent;display:flex;flex-direction:column;gap:2px;max-height:420px;padding:4px 12px;overflow-y:auto;background:linear-gradient(var(--dcc-base) 40%,transparent) top/100% 36px no-repeat local,linear-gradient(transparent,var(--dcc-base) 60%) bottom/100% 36px no-repeat local,linear-gradient(color-mix(in srgb,var(--dcc-ink) 26%,transparent),transparent) top/100% 12px no-repeat scroll,linear-gradient(transparent,color-mix(in srgb,var(--dcc-ink) 26%,transparent)) bottom/100% 12px no-repeat scroll}
 .dcc-list>*{flex:none}
 .dcc-options legend{margin-left:8px;padding:0 4px;font-weight:500}
 .dcc-options label{display:flex;align-items:baseline;gap:8px;min-width:0}.dcc-options span{overflow-wrap:anywhere}.dcc-options small{margin-left:auto;color:var(--dcc-soft);text-align:right;overflow-wrap:anywhere}

@@ -144,7 +144,7 @@ export class Comfy {
 
   async view(file: ComfyFile, range?: string, preview?: string): Promise<Response> {
     const response = await this.request(`/view?${new URLSearchParams({ ...file, ...(preview === undefined ? {} : { preview }) })}`, { timeoutMs: 120_000, headers: range === undefined ? {} : { range } })
-    if (!response.ok) throw new ComfyError(response.status === 404 ? 'ComfyUI no longer has this image file.' : `ComfyUI answered with error ${response.status}.`)
+    if (!response.ok) throw new ComfyError(response.status === 404 ? 'ComfyUI no longer has this image file.' : `ComfyUI answered with error ${response.status}.`, response.status)
     return response
   }
 

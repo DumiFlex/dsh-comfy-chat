@@ -7,17 +7,21 @@ import { ComfyError, type Comfy } from './comfy.ts'
 import { readJson, writeJson } from './files.ts'
 import { graphToWorkflow, isApiWorkflow, isGraph, isRecord } from './graph.ts'
 import type { ApiWorkflow, ObjectInfo } from './types.ts'
-import { analyze, modelChoices, outputsOf, spotOf, spotsOf, starter, WorkflowError, type Analysis } from './workflow.ts'
-import type { WorkflowDetail, WorkflowSetup, WorkflowSummary } from '../wire.ts'
+import { analyze, missingFiles, modelChoices, outputsOf, spotOf, spotsOf, starter, WorkflowError, type Analysis } from './workflow.ts'
+import type { WorkflowDetail, WorkflowKind, WorkflowSetup, WorkflowSummary } from '../wire.ts'
 
 export const BUILT_IN = 'built-in'
 
 export interface Loaded { id: string; name: string; full: ApiWorkflow; titles: Record<string, string>; analysis: Analysis; setup: WorkflowSetup; info: ObjectInfo }
 
+export interface Overview extends WorkflowSummary { kind: WorkflowKind; problem?: string }
+const OVERVIEW_MS = 30_000
+
 export class Library {
   #comfy: Comfy
   #dir: string
   #setups: Promise<Record<string, WorkflowSetup>> | undefined
+  #overview: { at: number; items: Overview[] } | undefined
 
   constructor(comfy: Comfy, dir: string) { this.#comfy = comfy; this.#dir = dir }
 
@@ -75,6 +79,25 @@ export class Library {
     return { id: item.id, name: item.name, full, titles, analysis: analyze(full, info, setup), setup, info }
   }
 
+  /** All workflows with what they are for, and why one cannot run. Reads every one of them, so the answer is kept for a while. */
+  async overview(): Promise<Overview[]> {
+    if (this.#overview !== undefined && Date.now() - this.#overview.at < OVERVIEW_MS) return this.#overview.items
+    const items = await Promise.all((await this.list()).slice(0, 100).map(async (item): Promise<Overview> => {
+      try {
+        const { analysis, info } = await this.load(item.id)
+        const { model, models, workflow, kind } = analysis
+        // Another model can stand in for the workflow's own.
+        if (model !== undefined) workflow[model[0]]!.inputs[model[1]] = models!.usual
+        const missing = missingFiles(workflow, info)
+        return { ...item, kind, problem: missing.length === 0 ? undefined : `needs ${missing.slice(0, 3).join(', ')}` }
+      } catch (error) {
+        return { ...item, kind: 'other', problem: error instanceof Error ? error.message : String(error) }
+      }
+    }))
+    this.#overview = { at: Date.now(), items }
+    return items
+  }
+
   async detail(id: string): Promise<WorkflowDetail> {
     const { full, titles, analysis, setup, info, name, id: found } = await this.load(id)
     const auto = analyze(full, info, setup.output === undefined ? {} : { output: setup.output })
@@ -102,6 +125,7 @@ export class Library {
     if (Object.values(clean).every((value) => value === undefined)) delete setups[id]
     else setups[id] = JSON.parse(JSON.stringify(clean))
     this.#setups = Promise.resolve(setups)
+    this.#overview = undefined
     await writeJson(join(this.#dir, 'setups.json'), setups)
   }
 

@@ -202,6 +202,12 @@ test('source pictures come from the chat folder or the attachments, and nowhere 
   await assert.rejects(readSource('../secret.png', work), /cannot be used/)
   await assert.rejects(readSource(join(dir, 'secret.png'), work), /cannot be used/)
   await assert.rejects(readSource('notes.png', work), /is not a PNG/)
+  const sum = 'ab'.repeat(32)
+  await mkdir(join(attached, 'v1', 'objects', 'ab'), { recursive: true })
+  await writeFile(join(attached, 'v1', 'objects', 'ab', sum), png(10, 20))
+  const name = (known: string) => (known === 'bicycle.png' ? `sha256:${sum}` : undefined)
+  assert.equal((await readSource('bicycle.png', work, name)).bytes.length, 40, 'an attached picture can be named')
+  await assert.rejects(readSource('car.png', work, name), /give the full path/)
   // Windows only lets administrators make links.
   if (process.platform !== 'win32') {
     await symlink(join(dir, 'secret.png'), join(work, 'link.png'))
@@ -214,8 +220,9 @@ test('source pictures come from the chat folder or the attachments, and nowhere 
 test('the model hears about clicks once, and an error there never breaks the chat', async () => {
   let hook: (payload: unknown, next: () => Promise<unknown>) => Promise<{ messages: any[] }> = undefined!
   registerNotice({ on: (_: string, handler: typeof hook) => { hook = handler } } as never, studio)
-  const ask = () => hook({ agent: { id: 's', session: { id: 's' } } }, async () => ({ kind: 'enter', messages: ['hi'] }))
+  const ask = () => hook({ agent: { id: 's', session: { id: 's' } } }, async () => ({ kind: 'enter', messages: [{ role: 'user', content: [{ type: 'image', attachment: { name: 'a.png', attachmentId: 'sha256:1' } }] }] }))
   assert.equal((await ask()).messages.length, 1)
+  assert.equal(studio.attached('s', 'a.png'), 'sha256:1')
   await studio.generate('s', 'c1', { prompt: 'a fox' })
   await finish(1, 2)
   studio.pick('s', images()[1]!.id)
@@ -266,4 +273,36 @@ test('host names and picture types are recognised', () => {
   for (const bad of ['evil.example', '127.0.0.1.evil.example', '', undefined]) assert.equal(hostAllowed(bad), false, String(bad))
   assert.deepEqual(readPicture(png(3, 4)), { mediaType: 'image/png', width: 3, height: 4 })
   assert.equal(readPicture(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>')), undefined)
+})
+
+test('a wildcard or custom workflow: the chat hears which ones cannot run, and when the user chose another one', async () => {
+  const flow = (model: string) => ({ 1: { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: model } }, 2: { class_type: 'CLIPTextEncode', inputs: { text: 'x', clip: ['1', 1] } }, 3: { class_type: 'EmptyLatentImage', inputs: { width: 640, height: 320, batch_size: 1 } }, 4: { class_type: 'KSampler', inputs: { model: ['1', 0], seed: 0, steps: 5, cfg: 7, sampler_name: 'euler', scheduler: 'normal', positive: ['2', 0], negative: ['2', 0], latent_image: ['3', 0], denoise: 1 } }, 5: { class_type: 'VAEDecode', inputs: { samples: ['4', 0], vae: ['1', 2] } }, 6: { class_type: 'SaveImage', inputs: { images: ['5', 0], filename_prefix: 'mine/x' } } })
+  fake.saved['good.json'] = flow('photo.safetensors')
+  fake.saved['bad.json'] = flow('gone.safetensors')
+  const { text } = await tool('comfy_workflows').execute({}, exec()) as { text: string }
+  assert.match(text, /- good \(makes new images\)\n[^]*Cannot run now, do not use:\n- bad: needs gone\.safetensors/)
+  await assert.rejects(tool('comfy_generate').execute({ prompt: 'x', workflow: 'bad' }, exec()), /does not have gone\.safetensors/)
+  fake.saved['wild.json'] = { ...flow('photo.safetensors'), 2: { class_type: 'CLIPTextEncode', inputs: { text: 'a $animal', clip: ['1', 1] } } }
+  assert.match((await tool('comfy_workflows').execute({ workflow: 'wild' }, exec()) as { text: string }).text, /Its own prompt: "a \$animal"\. .*same \$names/)
+  await tool('comfy_generate').execute({ workflow: 'wild', count: 1 }, exec())
+  assert.equal(fake.jobs.at(-1)!.workflow['2']!.inputs.text, 'a $animal')
+  await assert.rejects(tool('comfy_generate').execute({}, exec()), /no saved prompt/)
+  assert.equal(studio.briefing('s'), undefined)
+  config.generateWorkflow = 'comfyui:good.json'
+  const news = studio.briefing('s')!
+  assert.match(news.text, /changed the workflow for new images to "good"/)
+  news.seen()
+  assert.equal(studio.briefing('s'), undefined)
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 1 })
+  assert.deepEqual([images().at(-1)!.width, images().at(-1)!.height], [640, 320], 'a tile has its shape before the image is done')
+})
+
+test('edit: a deleted file is named, and the description of the whole picture takes the place of the old one', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a cabin with a yellow wall', count: 1 })
+  await finish(1)
+  const made = await tool('comfy_edit').execute({ action: 'edit', images: [1], change: 'make the wall blue', description: 'a cabin with a blue wall' }, exec()) as { text: string }
+  assert.equal(fake.jobs.at(-1)!.workflow['2']!.inputs.text, 'a cabin with a blue wall')
+  assert.match(made.text, /No edit workflow is chosen/)
+  fake.gone = true
+  await assert.rejects(tool('comfy_edit').execute({ action: 'upscale', images: [1] }, exec()), /file of image 1 was deleted/)
 })

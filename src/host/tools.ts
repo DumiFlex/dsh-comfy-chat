@@ -10,7 +10,7 @@ import { readPicture } from './files.ts'
 import { BUILT_IN, type Library } from './library.ts'
 import { type Item, type Started, type Studio } from './studio.ts'
 import { modelName, optionNames, WorkflowError } from './workflow.ts'
-import { MAX_IMAGES, type ModelChoice, type Settings } from '../wire.ts'
+import { MAX_IMAGES, type ModelChoice, type Settings, type WorkflowKind } from '../wire.ts'
 
 export interface ToolContext { studio: Studio; library: Library; settings(): Settings; attachments(): Attachments | undefined }
 
@@ -34,13 +34,19 @@ const list = (numbers: number[]): string => {
 }
 
 /** Reads a picture from the chat's folder or from the pictures attached in DSH, and from nowhere else. */
-export async function readSource(path: string, cwd: string | undefined): Promise<{ path: string; bytes: Buffer }> {
+export async function readSource(path: string, cwd: string | undefined, attachment: (name: string) => string | undefined = () => undefined): Promise<{ path: string; bytes: Buffer }> {
   const plain = path.trim().replace(/^@/, '')
   const attached = join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'attachments')
   const refused = new WorkflowError(`${basename(plain)} cannot be used. Give the path of a picture attached to this chat or inside its folder.`)
-  if (!isAbsolute(plain) && cwd === undefined) throw refused
+  if (!isAbsolute(plain) && cwd === undefined && attachment(basename(plain)) === undefined) throw refused
   let real: string
-  try { real = await realpath(resolve(cwd ?? '/', plain)) } catch { throw new WorkflowError(`There is no file at ${plain}.`) }
+  try { real = await realpath(resolve(cwd ?? '/', plain)) } catch {
+    // DSH keeps attached pictures under their checksum.
+    const sum = /^sha256:([0-9a-f]{64})$/.exec(attachment(basename(plain)) ?? '')?.[1]
+    const stored = sum === undefined ? undefined : await realpath(join(attached, 'v1', 'objects', sum.slice(0, 2), sum)).catch(() => undefined)
+    if (stored === undefined) throw new WorkflowError(`There is no file at ${plain}. For an attached picture, give the full path of its stored copy as written next to it.`)
+    real = stored
+  }
   const inside = async (root: string | undefined): Promise<boolean> => {
     if (root === undefined) return false
     const way = relative(await realpath(root).catch(() => root), real)
@@ -53,6 +59,8 @@ export async function readSource(path: string, cwd: string | undefined): Promise
   if (readPicture(bytes) === undefined) throw new WorkflowError(`${basename(plain)} is not a PNG, JPEG, WebP or GIF picture.`)
   return { path: real, bytes }
 }
+
+const USES: Record<WorkflowKind, string> = { generate: 'makes new images', edit: 'changes an existing image', upscale: 'works on an existing image without text', other: 'makes images without text' }
 
 const describeModel = ({ name, note }: ModelChoice): string => `${modelName(name)}${note === undefined ? '' : ` (${note})`}`
 
@@ -101,7 +109,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
     parameters: {
       type: 'object',
       properties: {
-        prompt: { type: 'string', description: 'What the picture shows: subject, setting, style, light. Write it out in the language image models know best, English, unless the picture must contain other text.' },
+        prompt: { type: 'string', description: 'What the picture shows: subject, setting, style, light. Write it out in the language image models know best, English, unless the picture must contain other text. Leave out only to run a workflow with its own saved prompt.' },
         negative_prompt: { type: 'string', description: 'What to avoid. Only if the user mentions it.' },
         count: { type: 'integer', minimum: 1, maximum: MAX_IMAGES, description: 'How many versions. Leave out for the user\'s usual number.' },
         width: { type: 'integer', description: 'In pixels. Leave out unless a size or shape is wanted; keep the total near one megapixel.' },
@@ -110,13 +118,13 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
         workflow, options,
         models: { type: 'array', items: { type: 'string' }, maxItems: MAX_IMAGES, description: 'Model names from comfy_workflows. Leave out to use the usual model. Only when the user asks for another model or style, or wants to compare; then "count" is for each model.' },
       },
-      required: ['prompt'],
     },
     output,
     async execute(args, exec) {
-      if (typeof args.prompt !== 'string' || args.prompt.trim() === '') throw new WorkflowError('Give a prompt.')
+      const prompt = typeof args.prompt === 'string' && args.prompt.trim() !== '' ? args.prompt : undefined
+      studio.knowsWorkflow(sessionIdOf(exec.agent))
       const started = await studio.generate(sessionIdOf(exec.agent), callOf(exec), {
-        prompt: args.prompt, negative: args.negative_prompt, count: args.count, width: args.width, height: args.height, seed: args.seed, options: args.options, models: Array.isArray(args.models) ? args.models.map(String) : undefined,
+        prompt, negative: args.negative_prompt, count: args.count, width: args.width, height: args.height, seed: args.seed, options: args.options, models: Array.isArray(args.models) ? args.models.map(String) : undefined,
         workflow: typeof args.workflow === 'string' && args.workflow !== '' ? (await library.find(args.workflow)).id : undefined,
       })
       return answer(started, 'Started', exec)
@@ -130,8 +138,9 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
       properties: {
         action: { type: 'string', enum: ['edit', 'upscale', 'vary'] },
         images: numbers,
-        files: { type: 'array', items: { type: 'string' }, description: 'Paths of pictures the user attached or that are in the chat\'s folder, when they are not numbered images.' },
+        files: { type: 'array', items: { type: 'string' }, description: 'Paths of pictures the user attached (the stored copy named next to the picture) or that are in the chat\'s folder, when they are not numbered images.' },
         change: { type: 'string', description: 'For "edit": what should be different, in English. Name the result, for example "the same scene at night under a full moon".' },
+        description: { type: 'string', description: 'For "edit": the whole picture as it should look afterwards, written like a prompt for a new image. Leave out what no longer applies.' },
         strength: { type: 'string', enum: ['small', 'big'], description: 'For "vary": how different the new ones may be. Default small.' },
         count: { type: 'integer', minimum: 1, maximum: MAX_IMAGES, description: 'For "vary": how many of each. Default 2.' },
         workflow, options, model,
@@ -144,7 +153,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
       const cwd = exec.agent?.session.header?.cwd
       const brought: string[] = []
       for (const path of Array.isArray(args.files) ? args.files : []) {
-        const { path: real, bytes } = await readSource(String(path), typeof cwd === 'string' ? cwd : undefined)
+        const { path: real, bytes } = await readSource(String(path), typeof cwd === 'string' ? cwd : undefined, (name) => studio.attached(session, name))
         brought.push(await studio.bring(session, real, basename(real), bytes))
       }
       const chosen = Array.isArray(args.images) && args.images.length > 0 || brought.length === 0 ? studio.resolve(session, args.images).map((item) => item.id) : []
@@ -154,7 +163,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
       if (args.action !== 'edit') throw new WorkflowError('action must be edit, upscale or vary.')
       if (typeof args.change !== 'string' || args.change.trim() === '') throw new WorkflowError('Say what should change.')
       const id = typeof args.workflow === 'string' && args.workflow !== '' ? (await library.find(args.workflow)).id : undefined
-      return answer(await studio.edit(session, ids.map((source) => ({ source, change: args.change, workflow: id, model: typeof args.model === 'string' ? args.model : undefined, options: args.options })), callOf(exec)), 'Started', exec)
+      return answer(await studio.edit(session, ids.map((source) => ({ source, change: args.change, description: typeof args.description === 'string' && args.description.trim() !== '' ? args.description : undefined, workflow: id, model: typeof args.model === 'string' ? args.model : undefined, options: args.options })), callOf(exec)), 'Started', exec)
     },
   }, {
     name: 'comfy_look',
@@ -174,23 +183,26 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
     host: 'independent',
     parameters: { type: 'object', properties: { workflow: { type: 'string', description: 'Name of one workflow, to see its settings and notes.' } } },
     output,
-    async execute(args) {
+    async execute(args, exec) {
       const chosen = settings().generateWorkflow || BUILT_IN
+      studio.knowsWorkflow(sessionIdOf(exec.agent))
       if (typeof args.workflow !== 'string' || args.workflow === '') {
-        const [all, setups] = [await library.list(), await library.setups()]
-        const lines = all.slice(0, 100).map((item) => {
+        const [all, setups] = [await library.overview(), await library.setups()]
+        const lines = all.filter((item) => item.problem === undefined).map((item) => {
           const note = setups[item.id]?.notes?.split('\n')[0]?.slice(0, 160)
           const models = setups[item.id]?.models ?? []
-          return `- ${item.name}${item.id === chosen ? ' (used now for new images)' : ''}${note === undefined ? '' : `: ${note}`}${models.length === 0 ? '' : `\n  Models: ${models.map(describeModel).join('; ')}`}`
+          return `- ${item.name} (${USES[item.kind]}${item.id === chosen ? ', used now for new images' : ''})${note === undefined ? '' : `: ${note}`}${models.length === 0 ? '' : `\n  Models: ${models.map(describeModel).join('; ')}`}`
         })
-        return { text: lines.join('\n') }
+        const broken = all.filter((item) => item.problem !== undefined).map((item) => `- ${item.name}${item.id === chosen ? ' (chosen by the user for new images)' : ''}: ${item.problem}`)
+        return { text: [...lines, ...(broken.length === 0 ? [] : ['Cannot run now, do not use:', ...broken])].join('\n') }
       }
       const loaded = await library.load(args.workflow)
       const { analysis, titles, setup, name } = loaded
-      const uses = { generate: 'makes new images', edit: 'changes an existing image', upscale: 'works on an existing image without text', other: 'makes images without text' }[analysis.kind]
+      const saved = analysis.prompt === undefined ? undefined : analysis.workflow[analysis.prompt[0]]!.inputs[analysis.prompt[1]] as string | undefined
       const adjustable = [...optionNames(analysis, titles)].map(([key, [node, input]]) => `${key} = ${JSON.stringify(analysis.workflow[node]!.inputs[input])}`)
       return { text: [
-        `${name}: ${uses}.`,
+        `${name}: ${USES[analysis.kind]}.`,
+        saved === undefined || saved.trim() === '' ? '' : `Its own prompt: ${JSON.stringify(saved.slice(0, 1500))}. Leave out "prompt" to use it as it is${/\$\w/.test(saved) ? ', or write one with the same $names, which the workflow fills in' : ''}.`,
         analysis.size === undefined ? '' : `Usual size: ${analysis.size.join(' x ')}.`,
         adjustable.length === 0 ? 'No extra options.' : `Options and their usual values: ${adjustable.join('; ')}.`,
         analysis.models === undefined ? '' : `Models: ${analysis.models.allowed.map((one) => `${describeModel(one)}${one.name === analysis.models!.usual ? ' [usual]' : ''}`).join('; ')}.`,

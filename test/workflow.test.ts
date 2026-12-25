@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { graphToWorkflow } from '../src/host/graph.ts'
-import { analyze, canRepaint, editWithMark, chooseModel, fill, optionNames, spotsOf, repaint, spotOf, starter, upscaler } from '../src/host/workflow.ts'
+import { analyze, canRepaint, closeUp, editWithMark, chooseModel, fill, optionNames, spotsOf, repaint, spotOf, starter, upscaler } from '../src/host/workflow.ts'
 import type { ApiWorkflow } from '../src/host/types.ts'
 import { objectInfo as info } from './fake-comfy.ts'
 
@@ -162,4 +162,89 @@ test('built-in workflows use what ComfyUI has, and say so when it has nothing', 
   assert.deepEqual([plain['4']!.inputs.width, plain['4']!.inputs.height, plain['3']], [1024, 1536, undefined])
   const loader = { input: { required: { model_name: [['4x.pth']] } } }
   assert.deepEqual(upscaler({ ...info, UpscaleModelLoader: loader }, 'a.png', 512, 768)['4']!.inputs.image, ['3', 0])
+})
+
+/** What a wildcard node pack saves: fields of its own type, drawn by its own widget, in between plain ones. */
+const wildcards = () => {
+  const graph = canvas()
+  graph.nodes[1] = { id: 2, type: 'CLIPTextEncode', mode: 0, inputs: [input('clip', 'CLIP', 1), input('text', 'STRING', 32, true)], widgets_values: [''] }
+  graph.nodes[2] = { id: 3, type: 'CLIPTextEncode', mode: 0, inputs: [input('clip', 'CLIP', 2), input('text', 'STRING', 33, true)], widgets_values: [''] }
+  graph.nodes[3]!.inputs = [input('width', 'INT', 34, true)]
+  graph.nodes.push(
+    { id: 30, type: 'WP_Context', mode: 0, inputs: [input('upstream', 'PIPELINE_CONTEXT', null), input('seed', 'INT', null, true)], widgets_values: [7, 'randomize', '{"modules":[]}'] },
+    { id: 31, type: 'WP_PromptAssembler', mode: 0, inputs: [input('context', 'PIPELINE_CONTEXT', 31)], widgets_values: ['$subject, $light', '$negatives', ''] },
+    { id: 32, type: 'WP_VarToInt', mode: 0, inputs: [input('context', 'PIPELINE_CONTEXT', 35)], widgets_values: ['$size', 1, 832] },
+  )
+  graph.links.push(link(31, 30, 0, 31, 0, 'PIPELINE_CONTEXT'), link(32, 31, 0, 2, 1, 'STRING'), link(33, 31, 1, 3, 1, 'STRING'), link(34, 32, 0, 4, 0, 'INT'), link(35, 30, 0, 32, 0, 'PIPELINE_CONTEXT'))
+  return graph
+}
+
+test('canvas: a field that only exists as a widget keeps its value and its place in the row', () => {
+  const workflow = converted(wildcards())
+  assert.deepEqual(workflow['30']!.inputs, { seed: 7, wp_modules: '{"modules":[]}' })
+  assert.deepEqual(workflow['32']!.inputs, { context: ['30', 0], wp_var_name: '$size', index: 1, default: 832 })
+})
+
+test('canvas: links that only switch nodes on and off in the editor are left out', () => {
+  const graph = wildcards()
+  const upstream = (at: number) => input('upstream', 'PIPELINE_CONTEXT', at)
+  graph.nodes[8]!.inputs = [upstream(40), input('seed', 'INT', null, true)]
+  graph.nodes.push(
+    { id: 40, type: 'WP_Toggles', mode: 0, inputs: [upstream(41), input('ctl_1', '*', 42)], widgets_values: ['{"rows":[]}'] },
+    { id: 41, type: 'WP_Context', mode: 0, inputs: [], widgets_values: [1, 'fixed', '{}'] },
+  )
+  graph.links.push(link(40, 40, 0, 30, 0, 'PIPELINE_CONTEXT'), link(41, 41, 0, 40, 0, 'PIPELINE_CONTEXT'), link(42, 1, 0, 40, 1, 'MODEL'))
+  assert.deepEqual(converted(graph)['40']!.inputs, { wp_toggles: '{"rows":[]}', upstream: ['41', 0] })
+})
+
+test('analysis: a prompt template is the prompt box, and every seed counts', () => {
+  const found = analyze(converted(wildcards()), info)
+  assert.deepEqual([found.prompt, found.negative], [['31', 'template'], ['31', 'negative_template']])
+  assert.deepEqual(found.seeds, [['5', 'seed'], ['30', 'seed']])
+  const list: ApiWorkflow = { ...starter(info), 8: { class_type: 'WP_SeedList', inputs: { base_seed: 3, count: 1, wp_seed_list_config: '{}' } } }
+  list['5']!.inputs.seed = ['8', 0]
+  assert.deepEqual(analyze(list, info).seeds, [['8', 'base_seed']])
+})
+
+/** An edit workflow whose negative side is just emptied, with a second picture saved in it. */
+const reference = (): ApiWorkflow => ({
+  ...starter(info),
+  3: { class_type: 'ConditioningZeroOut', inputs: { conditioning: ['2', 0] } },
+  5: { class_type: 'KSampler', inputs: { ...starter(info)['5']!.inputs, positive: ['10', 0], negative: ['10', 1] } },
+  10: { class_type: 'ReferenceMultiLatent', inputs: { positive: ['2', 0], negative: ['3', 0], vae: ['1', 2], image_1: ['11', 0], image_2: ['12', 0] } },
+  11: { class_type: 'LoadImage', inputs: { image: 'a.png' } },
+  12: { class_type: 'LoadImage', inputs: { image: 'someone-else.png' } },
+})
+
+test('analysis: an emptied negative side does not hide the prompt', () => {
+  const found = analyze(reference(), info)
+  assert.deepEqual([found.kind, found.prompt, found.negative], ['edit', ['2', 'text'], undefined])
+})
+
+test('fill: other pictures saved in an edit workflow do not slip into the result, unless the user chose which one to replace', () => {
+  const pictures = (setup = {}) => { const job = fill(analyze(reference(), info, setup), { image: 'mine.png', seed: 1 }, info); return [job['11']!.inputs.image, job['12']!.inputs.image] }
+  assert.deepEqual(pictures(), ['mine.png', 'mine.png'])
+  assert.deepEqual(pictures({ image: '11.image' }), ['mine.png', 'someone-else.png'])
+})
+
+test('fill: results go to the folder of the plugin, and missing model files are named before anything is sent', () => {
+  const found = textToImage()
+  assert.equal(fill(found, { prompt: 'x', seed: 1 }, info)['7']!.inputs.filename_prefix, 'dsh-comfy-chat/image')
+  const other = converted(canvas())
+  other['1']!.inputs.ckpt_name = 'gone.safetensors'
+  assert.throws(() => fill(analyze(other, info), { prompt: 'x', seed: 1 }, info), /does not have .*gone\.safetensors/)
+  assert.ok(fill(analyze(other, info), { prompt: 'x', seed: 1, model: 'base.safetensors' }, info))
+})
+
+test('a small mark is repainted from close up; a mark over most of the picture is not', () => {
+  assert.equal(closeUp({ x: 0.05, y: 0.05, width: 0.8, height: 0.8 }, 1024, 1024, 1024 * 1024), undefined)
+  const near = closeUp({ x: 0.9, y: 0, width: 0.1, height: 0.1 }, 1536, 640, 1024 * 1024)!
+  assert.ok(near.x + near.width <= 1536 && near.y === 0 && near.x <= 0.9 * 1536 && near.width <= 640)
+  assert.ok(near.scaledWidth > near.width)
+  const found = textToImage()
+  const job = repaint(found, fill(found, { prompt: 'moon', seed: 1 }, info), { image: 'marked.png', denoise: 0.9, masked: true, near })
+  const of = (type: string) => Object.entries(job).find(([, node]) => node.class_type === type)!
+  assert.deepEqual([of('ImageCrop')[1].inputs.x, of('CropMask')[1].inputs.x], [near.x, near.x])
+  const paste = of('ImageCompositeMasked')[1].inputs
+  assert.deepEqual([paste.x, paste.y, paste.mask], [near.x, near.y, [of('CropMask')[0], 0]])
 })

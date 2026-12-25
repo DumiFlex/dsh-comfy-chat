@@ -55,10 +55,13 @@ export interface SessionView {
   editing: 'instruction' | 'description'
 }
 
+/** A part of a picture: its corner and size as parts of the picture's sides. */
+export interface Area { x: number; y: number; width: number; height: number }
+
 export type Action =
   | { action: 'upscale' }
   | { action: 'vary'; strength: 'small' | 'big' }
-  | { action: 'edit'; image: string; change: string; mask?: string }
+  | { action: 'edit'; image: string; change: string; mask?: string; area?: Area }
   | { action: 'retry'; image: string }
 
 export type WorkflowKind = 'generate' | 'edit' | 'upscale' | 'other'

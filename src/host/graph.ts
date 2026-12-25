@@ -32,6 +32,9 @@ const BYPASSED = 4
 const UI_ONLY = new Set(['Note', 'MarkdownNote', 'Reroute', 'PrimitiveNode', 'SetNode', 'GetNode', 'Label (rgthree)', 'Bookmark (rgthree)', 'Fast Groups Muter (rgthree)', 'Fast Groups Bypasser (rgthree)', 'Fast Muter (rgthree)', 'Fast Bypasser (rgthree)', 'Mute / Bypass Repeater (rgthree)', 'Mute / Bypass Relay (rgthree)'])
 const PRIMITIVE = new Set(['INT', 'FLOAT', 'STRING', 'BOOLEAN', 'COMBO', 'COLOR', 'COMFY_DYNAMICCOMBO_V3'])
 
+/** Wildcard Pipeline's toggles and sliders have links that switch other nodes on and off in the editor. Its own script takes them out before a run. */
+const switchesNodes = (type: string, input: string): boolean => /^WP_(Toggles|Slider)/.test(type) && input.startsWith('ctl_')
+
 export class GraphError extends Error {}
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -109,12 +112,14 @@ function widgetValues(node: RawNode, info: ObjectInfo): Record<string, unknown> 
   const take = (name: string, spec: unknown[]): void => {
     const opts = options(spec)
     const type = Array.isArray(spec[0]) ? 'COMBO' : String(spec[0])
-    if (opts.forceInput === true || !(PRIMITIVE.has(type) || asWidget.has(name))) return
+    // Node packs draw widgets for types of their own; only those say whether they are "socketless".
+    if (opts.forceInput === true || !(PRIMITIVE.has(type) || opts.socketless !== undefined || asWidget.has(name))) return
     // A node saved by an older ComfyUI has no value for inputs added since: those get their default.
     const saved = at < values.length
     const value = saved ? values[at++] : defaultOf(spec)
     if (value === undefined || (!saved && opts.hidden === true)) return
-    out[name] = value
+    // A bare list would be read as a link to another node.
+    out[name] = Array.isArray(value) ? { __value__: value } : value
     if (type === 'COMFY_DYNAMICCOMBO_V3') {
       for (const [child, childSpec] of childSpecs(spec, value)) take(`${name}.${child}`, childSpec)
       return
@@ -214,7 +219,7 @@ export function graphToWorkflow(graph: unknown, info: ObjectInfo): Converted {
       for (const input of node.inputs ?? []) {
         const source = follow(scope, input.link)
         const name = input.widget?.name ?? input.name
-        if (source === null) continue
+        if (source === null || switchesNodes(node.type, name)) continue
         inputs[name] = 'ref' in source ? source.ref : source.value
       }
       const id = `${scope.prefix}${node.id}`
