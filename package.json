@@ -1,0 +1,89 @@
+{
+  "name": "dsh-comfy-chat",
+  "version": "0.0.0",
+  "description": "Make, pick, upscale and edit images with your own ComfyUI, right in the DeepSeek Harness chat.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "deepseek",
+    "comfyui",
+    "image-generation",
+    "image-editing",
+    "upscale",
+    "stable-diffusion",
+    "flux"
+  ],
+  "homepage": "https://github.com/DumiFlex/dsh-comfy-chat#readme",
+  "bugs": "https://github.com/DumiFlex/dsh-comfy-chat/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DumiFlex/dsh-comfy-chat.git"
+  },
+  "license": "MIT",
+  "author": "DumiFlex",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "icon": "./icon.svg",
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "icon.svg",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=22.19",
+    "dsh": ">=0.2.2-rc.5 <0.5.0-0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test \"test/*.test.ts\" \"test/*.test.mjs\"",
+    "typecheck": "tsc",
+    "check": "npm run build && npm run typecheck && npm test",
+    "prepare": "npm run build"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "^4.2.1",
+    "@deepseek-ai/dsh-client-locale": "^0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-conversation": "^0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-renderer": "^0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-settings": "^0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-slots": "^0.3.0-rc.4",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

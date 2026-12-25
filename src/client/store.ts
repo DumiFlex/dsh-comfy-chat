@@ -1,0 +1,139 @@
+// One reader per chat, shared by the galleries, the bar and the panel. It asks
+// often while images are being made and rarely otherwise.
+
+import { useCallback, useSyncExternalStore } from 'react'
+import { ROUTE, type Action, type ImageView, type SessionView } from '../wire.ts'
+
+export interface ChatState { view: SessionView | undefined; error: string | undefined; busy: boolean }
+
+const FAST_MS = 400
+const SLOW_MS = 2500
+
+export async function call<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(`${ROUTE}/${path}`, body === undefined ? undefined : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const answer = await response.json().catch(() => ({ error: `DSH answered with error ${response.status}.` })) as T & { error?: string }
+  if (!response.ok) throw new Error(answer.error ?? `DSH answered with error ${response.status}.`)
+  return answer
+}
+
+const isActive = (image: ImageView): boolean => image.status === 'queued' || image.status === 'running'
+
+class Chat {
+  #id: string
+  #listeners = new Set<() => void>()
+  #timer: ReturnType<typeof setTimeout> | undefined
+  #reading = false
+  state: ChatState = { view: undefined, error: undefined, busy: false }
+
+  constructor(id: string) { this.#id = id }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener)
+    if (this.#listeners.size === 1) void this.#read()
+    return () => {
+      this.#listeners.delete(listener)
+      if (this.#listeners.size === 0) { clearTimeout(this.#timer); this.#timer = undefined }
+    }
+  }
+
+  #set(next: Partial<ChatState>): void {
+    this.state = { ...this.state, ...next }
+    for (const listener of this.#listeners) listener()
+  }
+
+  async #read(): Promise<void> {
+    clearTimeout(this.#timer)
+    if (this.#reading) return
+    this.#reading = true
+    if (!document.hidden) {
+      const revision = this.state.view?.revision
+      try {
+        const next = await call<SessionView>(`session?id=${encodeURIComponent(this.#id)}&revision=${revision ?? ''}`)
+        this.#take(next)
+      } catch { /* DSH restarts or the network is away: keep what is shown and ask again */ }
+    }
+    this.#reading = false
+    if (this.#listeners.size > 0) this.#timer = setTimeout(() => void this.#read(), this.state.view?.groups.some((group) => group.images.some(isActive)) ? FAST_MS : SLOW_MS)
+  }
+
+  /** Answers can overtake each other; only a newer one counts. */
+  #take(next: SessionView): void {
+    if (next.groups !== undefined && next.revision > (this.state.view?.revision ?? 0)) this.#set({ view: next })
+  }
+
+  /** The host changed something for this chat outside of a button, for example a tool call. */
+  wake(): void { if (this.#listeners.size > 0) void this.#read() }
+
+  async #post(path: string, body: object): Promise<boolean> {
+    try {
+      this.#take(await call<SessionView>(path, { session: this.#id, ...body }))
+      this.#set({ error: undefined })
+      void this.#read()
+      return true
+    } catch (error) {
+      this.#set({ error: error instanceof Error ? error.message : String(error) })
+      return false
+    }
+  }
+
+  pick(toggle: string | null): Promise<boolean> { return this.#post('pick', { toggle }) }
+  cancel(image: string): Promise<boolean> { return this.#post('cancel', { image }) }
+  dismiss(): void { this.#set({ error: undefined }) }
+
+  /** Returns the group the action made, so the caller can bring it into view. */
+  async act(action: Action): Promise<string | undefined> {
+    if (this.state.busy) return undefined
+    const before = new Set(this.state.view?.groups.map((group) => group.id))
+    this.#set({ busy: true })
+    const ok = await this.#post('act', action)
+    this.#set({ busy: false })
+    return ok ? this.state.view?.groups.find((group) => !before.has(group.id))?.id : undefined
+  }
+}
+
+const chats = new Map<string, Chat>()
+export function chatOf(id: string): Chat {
+  let chat = chats.get(id)
+  if (chat === undefined) { chat = new Chat(id); chats.set(id, chat) }
+  return chat
+}
+
+export function useChat(id: string): ChatState & { chat: Chat } {
+  const chat = chatOf(id)
+  const read = useCallback(() => chat.state, [chat])
+  return { ...useSyncExternalStore(chat.subscribe, read, read), chat }
+}
+
+export const imageUrl = (image: ImageView, small: boolean): string =>
+  image.status === 'done' ? `${ROUTE}/image?id=${image.id}${small ? '&small' : ''}` : `${ROUTE}/image?id=${image.id}&preview=${image.preview ?? 0}`
+
+export const downloadUrl = (image: ImageView): string => `${ROUTE}/image?id=${image.id}&download=image-${image.n}.png`
+
+export const allImages = (view: SessionView | undefined): ImageView[] =>
+  view === undefined ? [] : [...view.sources, ...view.groups.flatMap((group) => group.images)]
+
+/** An image together with everything it came from and everything made from it. */
+export function family(images: ImageView[], id: string): ImageView[] {
+  const byId = new Map(images.map((image) => [image.id, image]))
+  const root = (image: ImageView): ImageView => { const from = image.from === undefined ? undefined : byId.get(image.from); return from === undefined ? image : root(from) }
+  const self = byId.get(id)
+  if (self === undefined) return []
+  const top = root(self)
+  return images.filter((image) => root(image) === top).sort((a, b) => a.n - b.n)
+}
+
+/** Which image the panel shows, for each chat. */
+const shown = new Map<string, string>()
+const watchers = new Set<() => void>()
+export const showImage = (session: string, image: string): void => { shown.set(session, image); for (const watch of watchers) watch() }
+const watchShown = (listener: () => void): (() => void) => { watchers.add(listener); return () => { watchers.delete(listener) } }
+export const useShownImage = (session: string): string | undefined => useSyncExternalStore(watchShown, () => shown.get(session), () => shown.get(session))
+
+/** Scrolls to a group once it is on the page. */
+export function reveal(group: string | undefined): void {
+  if (group === undefined) return
+  requestAnimationFrame(() => {
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+    document.querySelector(`[data-dcc-group="${group}"]`)?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })
+  })
+}
