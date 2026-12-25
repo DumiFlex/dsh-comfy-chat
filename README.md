@@ -22,7 +22,7 @@ Ask for a picture in the chat: *"four versions of a fox in the snow, wide format
 - **The images appear under the reply** and take shape while ComfyUI works. The chat is free in the meantime. Click one that is still being made to cancel only that one.
 - **Click images to pick them.** A bar on top of the message box then offers **Upscale**, **Variations** and **Edit**. These run directly in ComfyUI, without waiting for the chat model or using its tokens.
 - **Or just say it:** *"make 2 and 3 bigger"*, *"this one, but at night"*. The chat model knows the numbers and what you picked. Several different pictures work in one go too: *"a fox, a cat and an owl, one picture each"*.
-- **Edit** opens the image beside the chat. Describe the change for the whole picture, or paint over an area: everything outside your mark stays exactly as it was. All versions stay available to go back to.
+- **Edit** opens the image beside the chat. Describe the change for the whole picture, or paint over an area: everything outside your mark stays exactly as it was. All versions stay available to go back to. For a marked area you choose whether to change what is there or to add something new.
 - **Your own pictures work too.** Attach one and say what should happen to it.
 
 The chat model does not see the images unless you ask it to look, because each one uses up some of its context. You can change that to always or never.

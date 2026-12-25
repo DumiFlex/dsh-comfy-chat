@@ -102,6 +102,7 @@ test('what the DSH side reports is shown in the language of the person', () => {
 
 /** Sentences only the chat model gets to read. */
 const FOR_THE_MODEL = [
+  'Add this to the picture: {}.',
   'The workflow "{}" has no model that can be changed.', '"{}" is not one of the models for "{}". Available: {}. The user can allow more under "Set up a workflow" in the plugin settings.',
   '{} must be one of: {}.', '{} must be true or false.', '{} must be text.', 'This workflow has no option "{}". {}',
   'No image is picked. Name the image numbers, or ask the user to pick images.', 'There are no images in this chat yet.', 'There is no image {} in this chat. The newest is image {}.', 'Image {} is {}.',

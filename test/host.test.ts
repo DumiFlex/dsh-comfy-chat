@@ -370,14 +370,16 @@ test('edit: an installed edit model does the edits by itself, and is told where 
   assert.deepEqual(JSON.parse(said.slice(said.indexOf('[{')))[0].bbox.map((edge: number) => Math.round(edge / 100)), [4, 4, 6, 6])
 })
 
-test('the box for a mark is a little smaller than the mark, except at the edge of the picture', () => {
-  const box = (x: number, y: number, width: number, height: number): number[] => {
-    const text = markedPrompt('edit:flux3-klein', 'Add a cat.', { x, y, width, height })
+test('the box for a mark is the mark itself, and a little smaller for new things, except at the edge of the picture', () => {
+  const box = (x: number, y: number, width: number, height: number, add = true): number[] => {
+    const text = markedPrompt('edit:flux3-klein', 'a cat', add, { x, y, width, height })
     return JSON.parse(text.slice(text.indexOf('[{')))[0].bbox
   }
   assert.deepEqual(box(0.4, 0.2, 0.5, 0.5), [260, 460, 640, 840])
   assert.deepEqual(box(0, 0.2, 1, 0.8), [296, 0, 1000, 1000])
-  assert.equal(markedPrompt('edit:qwen-2511', 'Add a cat.', { x: 0, y: 0, width: 1, height: 1 }), 'Add a cat.')
+  assert.deepEqual(box(0.4, 0.2, 0.5, 0.5, false), [200, 400, 700, 900])
+  const whole = { x: 0, y: 0, width: 1, height: 1 }
+  assert.deepEqual([true, false].map((add) => markedPrompt('comfyui:mine.json', 'a cat', add, whole)), ['Add this to the picture: a cat.', 'a cat'])
 })
 
 test('prompt style: tags for models trained on tags, sentences for the ones that read text, nothing when unsure', () => {

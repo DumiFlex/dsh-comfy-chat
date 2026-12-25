@@ -61,7 +61,7 @@ export interface Area { x: number; y: number; width: number; height: number }
 export type Action =
   | { action: 'upscale' }
   | { action: 'vary'; strength: 'small' | 'big' }
-  | { action: 'edit'; image: string; change: string; mask?: string; area?: Area }
+  | { action: 'edit'; image: string; change: string; mask?: string; area?: Area; /** Something new goes into the marked area, instead of changing what is there. */ add?: boolean }
   | { action: 'retry'; image: string }
 
 export type WorkflowKind = 'generate' | 'edit' | 'upscale' | 'other'

@@ -39,7 +39,7 @@ interface Session { id: string; next: number; items: Item[]; groups: Group[]; pi
 
 export interface Started { numbers: number[]; group: string; note?: string }
 export interface GenerateRequest { /** Left out, the workflow's saved prompt is used: it may fill in wildcards. */ prompt?: string; /** Several different pictures at once. */ prompts?: string[]; negative?: string; count?: number; width?: number; height?: number; seed?: number; workflow?: string; models?: string[]; options?: Record<string, unknown> }
-export interface EditRequest { source: string; change: string; /** The whole picture as it should be, for models that take no instructions. */ description?: string; mask?: Uint8Array; area?: Area; workflow?: string; model?: string; options?: Record<string, unknown> }
+export interface EditRequest { source: string; change: string; /** The whole picture as it should be, for models that take no instructions. */ description?: string; mask?: Uint8Array; area?: Area; /** Something new goes into the marked area. */ add?: boolean; workflow?: string; model?: string; options?: Record<string, unknown> }
 
 const STRENGTH = { small: 0.35, big: 0.7 }
 const REPAINT_MARKED = 0.9
@@ -289,7 +289,7 @@ export class Studio {
         const size = part === undefined ? sameShape(item, loaded.analysis.size) : { width: part.scaledWidth, height: part.scaledHeight }
         const own = isEditor(loaded.id)
         const { area } = request
-        const prompt = own && area !== undefined ? markedPrompt(loaded.id, request.change, part === undefined ? area : within(area, part, item.width!, item.height!)) : request.change
+        const prompt = area !== undefined ? markedPrompt(loaded.id, request.change, request.add === true, part === undefined ? area : within(area, part, item.width!, item.height!)) : request.change
         const filled = fill(loaded.analysis, { model, prompt, image, seed, ...size, options: request.options }, loaded.info, loaded.titles)
         const shape = own && request.mask === undefined ? editedSize(item) : shared.shape
         // An instruction like "make it night" does not describe the picture, so keep the old description with it.

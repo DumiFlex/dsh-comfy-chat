@@ -22,7 +22,7 @@ Bitten Sie im Chat um ein Bild: *„vier Versionen von einem Fuchs im Schnee, Br
 - **Die Bilder erscheinen unter der Antwort** und entstehen dort, während ComfyUI arbeitet. Der Chat ist in der Zwischenzeit frei. Klicken Sie auf ein Bild, das noch entsteht, um nur dieses abzubrechen.
 - **Klicken Sie auf Bilder, um sie auszuwählen.** Eine Leiste über dem Nachrichtenfeld bietet dann **Hochskalieren**, **Varianten** und **Bearbeiten** an. Das läuft direkt in ComfyUI, ohne auf das Chat-Modell zu warten oder seine Token zu verbrauchen.
 - **Oder sagen Sie es einfach:** *„mach 2 und 3 größer“*, *„dieses, aber bei Nacht“*. Das Chat-Modell kennt die Nummern und Ihre Auswahl. Auch mehrere verschiedene Bilder gehen auf einmal: *„ein Fuchs, eine Katze und eine Eule, je ein Bild“*.
-- **Bearbeiten** öffnet das Bild neben dem Chat. Beschreiben Sie die Änderung für das ganze Bild, oder malen Sie über einen Bereich: Alles außerhalb Ihrer Markierung bleibt genau, wie es war. Sie können zu jeder Version zurückkehren.
+- **Bearbeiten** öffnet das Bild neben dem Chat. Beschreiben Sie die Änderung für das ganze Bild, oder malen Sie über einen Bereich: Alles außerhalb Ihrer Markierung bleibt genau, wie es war. Sie können zu jeder Version zurückkehren. Bei einem markierten Bereich wählen Sie, ob sich dort etwas ändern oder etwas Neues hinzukommen soll.
 - **Ihre eigenen Bilder gehen auch.** Hängen Sie eines an und sagen Sie, was damit geschehen soll.
 
 Das Chat-Modell sieht die Bilder nur, wenn Sie es darum bitten, weil jedes etwas von seinem Kontext verbraucht. Sie können das auf immer oder nie umstellen.

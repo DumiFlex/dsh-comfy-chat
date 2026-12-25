@@ -115,8 +115,8 @@ async function act(studio: Studio, session: string, action: Action): Promise<voi
       const mask = typeof action.mask === 'string' ? Buffer.from(action.mask.replace(/^data:image\/png;base64,/, ''), 'base64') : undefined
       if (mask !== undefined && readPicture(mask)?.mediaType !== 'image/png') throw new WorkflowError('The marked area could not be read.')
       const from = numbers([action.image])
-      const { numbers: made } = await studio.edit(session, [{ source: action.image, change: action.change.trim(), mask, area: mask === undefined ? undefined : areaOf(action.area) }])
-      return studio.note(session, `The user edited ${from} into ${made.join(', ')} ("${action.change.trim().slice(0, 200)}"${mask === undefined ? '' : ', only in an area they marked'}).`)
+      const { numbers: made } = await studio.edit(session, [{ source: action.image, change: action.change.trim(), mask, area: mask === undefined ? undefined : areaOf(action.area), add: action.add === true }])
+      return studio.note(session, `The user edited ${from} into ${made.join(', ')} ("${action.change.trim().slice(0, 200)}"${mask === undefined ? '' : `, ${action.add === true ? 'added' : 'only'} in an area they marked`}).`)
     }
     case 'retry': return studio.retry(session, String(action.image))
     default: throw new WorkflowError('Unknown action.')

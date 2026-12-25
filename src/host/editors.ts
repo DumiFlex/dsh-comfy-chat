@@ -97,13 +97,18 @@ export const isEditor = (id: string): boolean => KNOWN.some(([one]) => one === i
 const INSET = 0.12
 
 /** The request for a marked area. FLUX 3 is trained on boxes: [top, left, bottom, right] in thousandths, written behind the prompt as its layout nodes do. */
-export function markedPrompt(id: string, change: string, { x, y, width, height }: Area): string {
-  if (id !== 'edit:flux3-klein') return change
-  // FLUX fills the box to its border, where the mark is soft and would fade things out. At the picture's own edges nothing fades.
-  const [across, down] = [width * INSET, height * INSET]
-  const near = (edge: number): boolean => edge < 0.01 || edge > 0.99
-  const bbox = [[y, down], [x, across], [y + height, -down], [x + width, -across]].map(([edge, inwards]) => Math.min(1000, Math.max(0, Math.round((near(edge!) ? edge! : edge! + inwards!) * 1000))))
-  return `Edit <ref_image_0> only inside the box <obj_1>: ${change.trim().replace(/[.!]+$/, '')}. Anything new fits completely inside <obj_1>, with matching light, shadows and style. Keep all other parts of the image completely unchanged. ${JSON.stringify([{ id: 'obj_1', bbox, desc: change.trim() }])}`
+export function markedPrompt(id: string, change: string, add: boolean, { x, y, width, height }: Area): string {
+  const wish = change.trim().replace(/[.!]+$/, '')
+  if (id !== 'edit:flux3-klein') return add ? `Add this to the picture: ${wish}.` : change
+  // New things fill the box to its border, where the mark is soft and would fade them out, so they get a smaller one.
+  // Anything that is there already needs the whole box, or parts of it stay. At the picture's own edges nothing fades.
+  const inset = add ? INSET : 0
+  const edge = (at: number, inwards: number): number => Math.min(1000, Math.max(0, Math.round((at < 0.01 || at > 0.99 ? at : at + inwards * inset) * 1000)))
+  const bbox = [edge(y, height), edge(x, width), edge(y + height, -height), edge(x + width, -width)]
+  const what = add
+    ? `Add something new to <ref_image_0>, only inside the box <obj_1>: ${wish}. It fits completely inside <obj_1>, with matching light, shadows and style.`
+    : `Edit <ref_image_0> only inside the box <obj_1>: ${wish}.`
+  return `${what} Keep all other parts of the image completely unchanged. ${JSON.stringify([{ id: 'obj_1', bbox, desc: change.trim() }])}`
 }
 
 export const EDITOR_NAMES = KNOWN.map(([, name]) => name).join(' or ')

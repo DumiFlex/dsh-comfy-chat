@@ -22,7 +22,7 @@ Peça uma imagem no chat: *“quatro versões de uma raposa na neve, formato lar
 - **As imagens aparecem embaixo da resposta** e tomam forma enquanto o ComfyUI trabalha. Nesse meio-tempo, o chat fica livre. Clique em uma que ainda está sendo criada para cancelar só essa.
 - **Clique nas imagens para selecioná-las.** Uma barra acima da caixa de mensagem oferece então **Ampliar**, **Variações** e **Editar**. Elas rodam direto no ComfyUI, sem esperar pelo modelo do chat nem gastar os tokens dele.
 - **Ou simplesmente diga:** *“aumente a 2 e a 3”*, *“esta, mas à noite”*. O modelo do chat conhece os números e o que você selecionou. Também dá para pedir várias imagens diferentes de uma vez: *“uma raposa, um gato e uma coruja, uma imagem de cada”*.
-- **Editar** abre a imagem ao lado do chat. Descreva a mudança para a imagem toda ou pinte sobre uma área: tudo fora da sua marca fica exatamente como estava. Você pode voltar a qualquer versão.
+- **Editar** abre a imagem ao lado do chat. Descreva a mudança para a imagem toda ou pinte sobre uma área: tudo fora da sua marca fica exatamente como estava. Você pode voltar a qualquer versão. Em uma área marcada, você escolhe entre mudar o que está ali ou adicionar algo novo.
 - **Suas próprias imagens também funcionam.** Anexe uma e diga o que deve acontecer com ela.
 
 O modelo do chat só vê as imagens se você pedir, porque cada uma ocupa parte do contexto dele. Você pode mudar isso para sempre ou nunca.

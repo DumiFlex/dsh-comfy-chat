@@ -85,6 +85,8 @@ export const CSS = `
 .dcc input[type=text],.dcc input[type=number],.dcc select,.dcc textarea{min-height:36px;min-width:0;padding:6px 10px;border:1px solid var(--dcc-line);border-radius:9px;background:var(--dcc-base);color:var(--dcc-ink);font:inherit;font-size:14px;font-weight:400}
 .dcc textarea{width:100%;resize:vertical}
 .dcc-control input[type=text],.dcc-control select{width:260px;flex:0 1 auto}.dcc-control input[type=number]{width:80px}.dcc-control textarea{width:320px}
+.dcc-settings{container-type:inline-size}
+@container (max-width:560px){.dcc-setting>.dcc-control:has(select,input[type=text]){flex:1 1 100%}.dcc-setting>.dcc-control>:is(select,input[type=text]){flex:1 1 auto;width:100%}}
 .dcc-switch{appearance:none;position:relative;flex:none;width:40px;height:24px;margin:0;border-radius:12px;background:var(--dsw-alias-border-l3,#8888);cursor:pointer;transition:background .15s}
 .dcc-switch::before{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
 .dcc-switch:checked{background:var(--dcc-accent)}.dcc-switch:checked::before{transform:translateX(16px)}.dcc-switch:disabled{opacity:.5}
