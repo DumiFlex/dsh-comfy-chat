@@ -20,6 +20,8 @@
 - Combine several picked images into one new picture, with an edit model.
 - Ready-made fixes in the sidebar: more room around a picture, no background, and repairing a marked face or hand. Each needs a fitting model in ComfyUI.
 - Mark a thing by clicking on it or naming it, when ComfyUI has the SAM 3 model.
+- Open a picture from your computer in the settings button of the message box. If ComfyUI made it, make more like it with its own workflow.
+- When the chat model looks at an image, it gets a smaller copy that costs about a quarter. For small details it can still ask for the whole image.
 - Save styles and characters: words and a LoRA under a name, or an image you want to see more of. Use them by name in the chat, or set them for the whole chat.
 - Every image has a menu: more like this, compare, copy the image or its prompt, download, hide.
 - Put two images on top of each other and move the edge between them. Pick two and press the compare button.

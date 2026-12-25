@@ -82,3 +82,22 @@ export function zip(files: { name: string; bytes: Uint8Array }[]): Buffer {
   end.writeUInt32LE(at, 16)
   return Buffer.concat([...parts, list, end])
 }
+
+/** The workflow ComfyUI writes into the PNGs it saves: as it ran, or else as it was drawn. */
+export function workflowIn(bytes: Uint8Array): unknown {
+  const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (readPicture(b)?.mediaType !== 'image/png') return undefined
+  const found: Record<string, unknown> = {}
+  for (let at = 8; at + 12 <= b.length;) {
+    const size = b.readUInt32BE(at)
+    const data = b.subarray(at + 8, at + 8 + size)
+    if (data.length < size) break
+    if (b.toString('latin1', at + 4, at + 8) === 'tEXt') {
+      const cut = data.indexOf(0)
+      const key = data.toString('latin1', 0, Math.max(0, cut))
+      if (key === 'prompt' || key === 'workflow') try { found[key] = JSON.parse(data.toString('latin1', cut + 1)) } catch { /* not written by ComfyUI */ }
+    }
+    at += 12 + size
+  }
+  return found.prompt ?? found.workflow
+}

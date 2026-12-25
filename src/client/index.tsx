@@ -89,7 +89,7 @@ export function apply(context: Context): void {
   slot('conversation.chat.turnTail', { id: ID }, ({ t, ...props }: Omit<GalleryProps, 't' | 'open'> & { t: (key: Key) => string }) => <Gallery {...props} t={translator(t)} open={open} />)
   slot('conversation.input.dock', { id: ID, order: 50 }, ({ sessionId, t }: { sessionId: string; t: (key: Key) => string }) => <Tray sessionId={sessionId} t={translator(t)} open={open} />)
 
-  slot('conversation.input.left', { id: ID, order: 50 }, ({ sessionId, t }: { sessionId: string; t: (key: Key) => string }) => <WishButton sessionId={sessionId} t={translator(t)} />)
+  slot('conversation.input.left', { id: ID, order: 50 }, ({ sessionId, t }: { sessionId: string; t: (key: Key) => string }) => <WishButton sessionId={sessionId} t={translator(t)} show={open} />)
 
   /** Only chats that DSH still lists can be opened. */
   const visitor = (session: string): (() => void) | undefined => {

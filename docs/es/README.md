@@ -29,6 +29,7 @@ Pida una imagen en el chat: *«cuatro versiones de un zorro en la nieve, formato
 - **Editar** abre la imagen junto al chat. Describa el cambio para toda la imagen o pinte sobre una zona: todo lo que queda fuera de la marca permanece exactamente como estaba. Puede volver a cualquiera de las versiones. En una zona marcada, elija si quiere cambiar lo que hay o añadir algo nuevo.
 - **Arreglos listos para usar** en la barra lateral: dé **Más espacio** a una imagen, quite el fondo, o marque una cara o una mano que salió mal y pulse **Reparar esta parte**. Para marcar algo, haga clic en ello o escriba su nombre. Cada uno aparece cuando ComfyUI tiene el modelo necesario: un modelo de edición, uno para quitar fondos como BiRefNet, o SAM 3.
 - **Sus propias imágenes también sirven.** Adjunte una y diga qué hay que hacer con ella.
+- **Abrir una imagen**, en el botón de ajustes del cuadro de mensaje: elija un archivo de su ordenador. Si la hizo ComfyUI, la imagen trae su propio flujo de trabajo, así que puede crear más parecidas o cambiar su prompt.
 - **Imágenes**, en la barra lateral izquierda, muestra las imágenes terminadas de todos sus chats, día a día. Puede buscarlas, volver a su chat, descargarlas o eliminarlas. Al eliminarlas también se borran los archivos, así que ComfyUI debe ejecutarse en el mismo ordenador que DSH.
 
 El modelo del chat no ve las imágenes a menos que se lo pida, porque cada una ocupa parte de su contexto. Puede cambiarlo a siempre o nunca.

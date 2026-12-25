@@ -17,6 +17,8 @@ export function png(width: number, height: number): Buffer {
 }
 
 export interface FakeComfy {
+  /** The size of every picture it hands out. */
+  size: number
   /** Its output folder, when it is on this computer. */
   output?: string
   url: string
@@ -67,14 +69,14 @@ export async function fakeComfy(): Promise<FakeComfy> {
     if (path === '/internal/folder_paths') return send({ checkpoints: ['/models/checkpoints', ...fake.output === undefined ? [] : [join(fake.output, 'checkpoints')]] })
     if (path.startsWith('/view_metadata/')) return fake.metadata === undefined ? send({}, 404) : send(fake.metadata)
     if (path === '/view' && fake.gone === true) return send({}, 404)
-    if (path === '/view') { res.writeHead(200); res.end(png(512, 512)); return }
+    if (path === '/view') { res.writeHead(200); res.end(png(fake.size, fake.size)); return }
     if (path.startsWith('/upload/')) return send({ name: 'stored.png', subfolder: 'dsh-comfy-chat', type: 'input' })
     return send({})
   })
   await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done) })
   const fake: FakeComfy = {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    info: objectInfo, jobs: [], saved: {}, history: {}, requests: [], others: [],
+    size: 512, info: objectInfo, jobs: [], saved: {}, history: {}, requests: [], others: [],
     finish(id) { fake.history[id] = { status: { status_str: 'success' }, outputs: { 7: { images: [{ filename: `${id}.png`, subfolder: '', type: 'output' }] } } } },
     close: () => new Promise((done) => { server.closeAllConnections(); server.close(() => { done() }) }),
   }

@@ -6,12 +6,19 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom'
 import { SHAPES, type Choices, type Shape, type Wishes } from '../wire.ts'
 import { Icon } from './icons.tsx'
-import type { Translate } from './locales.ts'
+import { explain, type Translate } from './locales.ts'
 import { call, short, useChat } from './store.ts'
 
 const COUNTS = [1, 2, 3, 4, 8]
 
-export function WishButton({ sessionId, t }: { sessionId: string; t: Translate }): ReactNode {
+const contentOf = (file: File): Promise<string> => new Promise((done, fail) => {
+  const reader = new FileReader()
+  reader.onload = () => { done(String(reader.result)) }
+  reader.onerror = () => { fail(new Error('The picture could not be read.')) }
+  reader.readAsDataURL(file)
+})
+
+export function WishButton({ sessionId, t, show }: { sessionId: string; t: Translate; /** Opens an image next to the chat. */ show(session: string, image: string): void }): ReactNode {
   const { view, chat } = useChat(sessionId)
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
@@ -26,16 +33,29 @@ export function WishButton({ sessionId, t }: { sessionId: string; t: Translate }
       <button ref={button} type="button" className="dcc dcc-wish" data-set={Object.keys(wishes).length > 0 || undefined} aria-haspopup="dialog" aria-expanded={open} aria-label={label} title={label} onClick={() => { setOpen(!open) }}>
         <Icon name="tune" />{what !== '' && <span>{what}</span>}
       </button>
-      {open && <WishPanel wishes={wishes} anchor={button.current!} change={(next) => { void chat.wish(next) }} close={close} leave={() => { setOpen(false) }} t={t} />}
+      {open && <WishPanel wishes={wishes} anchor={button.current!} change={(next) => { void chat.wish(next) }} close={close} leave={() => { setOpen(false) }} bring={async (file) => {
+        const { image, reason } = await chat.open(file.name, await contentOf(file))
+        if (reason !== undefined) return reason
+        setOpen(false)
+        show(sessionId, image)
+        return undefined
+      }} t={t} />}
     </>
   )
 }
 
-interface PanelProps { wishes: Wishes; anchor: HTMLElement; change(next: Wishes): void; close(): void; leave(): void; t: Translate }
+interface PanelProps { wishes: Wishes; anchor: HTMLElement; change(next: Wishes): void; close(): void; leave(): void; /** Returns why there can be no more like the picture. */ bring(file: File): Promise<string | undefined>; t: Translate }
 
-function WishPanel({ wishes, anchor, change, close, leave, t }: PanelProps): ReactNode {
+function WishPanel({ wishes, anchor, change, close, leave, bring, t }: PanelProps): ReactNode {
   const [choices, setChoices] = useState<Choices>()
   const box = useRef<HTMLDivElement>(null)
+  const files = useRef<HTMLInputElement>(null)
+  const [bringing, setBringing] = useState<'running' | { problem: string }>()
+  const take = (file: File | undefined): void => {
+    if (file === undefined || bringing === 'running') return
+    setBringing('running')
+    void bring(file).catch((problem: Error) => problem.message).then((problem) => { setBringing(problem === undefined ? undefined : { problem }) })
+  }
   // Without an answer the shape and the number can still be chosen.
   useEffect(() => { void call<Choices>('choices').then(setChoices, () => {}) }, [])
   useLayoutEffect(() => {
@@ -105,5 +125,11 @@ function WishPanel({ wishes, anchor, change, close, leave, t }: PanelProps): Rea
       )}
       {tick('drafts', 'wish.drafts', 'wish.draftsHint')}
       {tick('check', 'wish.check', 'wish.checkHint')}
+      <div className="dcc-bring">
+        <button type="button" className="dcc-btn" disabled={bringing === 'running'} onClick={() => { files.current!.click() }}>{t(bringing === 'running' ? 'bring.running' : 'bring.start')}</button>
+        <small className="dcc-hint">{t('bring.hint')}</small>
+        <input ref={files} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(event) => { take(event.target.files?.[0]); event.target.value = '' }} />
+      </div>
+      {typeof bringing === 'object' && <p className="dcc-hint" role="status">{explain(bringing.problem, t)}</p>}
     </div>, document.body)
 }
