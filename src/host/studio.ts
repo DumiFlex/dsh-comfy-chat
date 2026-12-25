@@ -1,14 +1,14 @@
 // The images of every chat: starts jobs, follows them, remembers picks and
 // which image came from which. The only place that changes them.
 
-import { EDITOR_NAMES } from './editors.ts'
+import { EDITOR_NAMES, isEditor, markedPrompt } from './editors.ts'
 import { randomInt, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { ComfyError, loadName, type Comfy, type ComfyEvent, type ComfyFile } from './comfy.ts'
 import { readJson, readPicture, writeJson } from './files.ts'
 import { BUILT_IN, type Library, type Loaded } from './library.ts'
 import type { ApiWorkflow } from './types.ts'
-import { canRepaint, chooseModel, closeUp, editWithMark, fill, optionNames, repaint, roundSize, takesMark, upscaler, WorkflowError, type Analysis, type CloseUp, type Values } from './workflow.ts'
+import { canRepaint, chooseModel, closeUp, editWithMark, fill, optionNames, repaint, resized, roundSize, takesMark, upscaler, within, WorkflowError, type Analysis, type CloseUp, type Values } from './workflow.ts'
 import { MAX_IMAGES, type Area, type GroupKind, type GroupView, type ImageKind, type ImageView, type SessionView, type Settings, type Status } from '../wire.ts'
 
 /** Enough to make the same image again, or a changed one. */
@@ -141,7 +141,7 @@ export class Studio {
   view(sessionId: string): SessionView {
     const session = this.#sessions.get(sessionId)
     this.#lookForEditor()
-    const editing = this.#settings().editWorkflow !== '' ? 'instruction' : this.#editor === undefined ? 'description' : 'automatic'
+    const editing = this.#settings().editWorkflow !== '' || this.#editor !== undefined ? 'instruction' : 'description'
     if (session === undefined) return { revision: this.#revision, groups: [], sources: [], picks: [], editing }
     const show = (item: Item): ImageView => {
       const live = this.#live.get(item.id)
@@ -274,10 +274,7 @@ export class Studio {
     for (const [index, item] of items.entries()) {
       const request = requests[index]!
       const image = request.mask === undefined ? loadName(item.file!) : await this.#comfy.uploadMarked(request.mask, item.file!, `marked-${randomUUID().slice(0, 8)}.png`)
-      const own = request.workflow === undefined && settings.editWorkflow === '' ? await this.#library.load(item.recipe?.workflow ?? (settings.generateWorkflow || BUILT_IN)).catch((error: unknown) => { if (editor === undefined) throw error; return undefined }) : undefined
-      const paintable = own !== undefined && own.analysis.prompt !== undefined && canRepaint(own.analysis)
-      // A mark says where, and new things in it are best drawn by the model that made the picture. Changes to a whole picture need a model that follows instructions.
-      const wanted = request.workflow ?? (settings.editWorkflow || (request.mask === undefined || !paintable ? editor ?? '' : ''))
+      const wanted = request.workflow ?? (settings.editWorkflow || (editor ?? ''))
       const seed = randomInt(2 ** 32)
       const near = ({ size }: Analysis): CloseUp | undefined => (request.area !== undefined && item.width !== undefined && item.height !== undefined ? closeUp(request.area, item.width, item.height, pixelsOf(size)) : undefined)
       const shared = { name: '', prompt: request.change, change: request.change, from: item, shape: sizeOf(item) }
@@ -287,14 +284,18 @@ export class Studio {
         const model = chooseModel(loaded.analysis, request.model, loaded.name)
         const part = takesMark(loaded.analysis) ? undefined : near(loaded.analysis)
         const size = part === undefined ? sameShape(item, loaded.analysis.size) : { width: part.scaledWidth, height: part.scaledHeight }
-        const filled = fill(loaded.analysis, { model, prompt: request.change, image, seed, ...size, options: request.options }, loaded.info, loaded.titles)
+        const own = isEditor(loaded.id)
+        const { area } = request
+        const prompt = own && area !== undefined ? markedPrompt(loaded.id, request.change, part === undefined ? area : within(area, part, item.width!, item.height!)) : request.change
+        const filled = fill(loaded.analysis, { model, prompt, image, seed, ...size, options: request.options }, loaded.info, loaded.titles)
+        const shape = own && request.mask === undefined ? editedSize(item) : shared.shape
         // An instruction like "make it night" does not describe the picture, so keep the old description with it.
-        plans.push({ ...shared, name: loaded.name, model, prompt: [item.prompt, request.change].filter(Boolean).join('. '), recipe: item.recipe, workflow: request.mask === undefined ? filled : editWithMark(loaded.analysis, filled, image, part) })
+        plans.push({ ...shared, shape, name: loaded.name, model, prompt: [item.prompt, request.change].filter(Boolean).join('. '), recipe: item.recipe, workflow: request.mask !== undefined ? editWithMark(loaded.analysis, filled, image, part) : own && shape !== undefined ? resized(loaded.analysis, filled, ...shape) : filled })
         continue
       }
-      if (own === undefined || !paintable) throw new WorkflowError('Your image workflow cannot repaint an existing picture. Choose an edit workflow in the plugin settings, under "Workflows".')
-      const loaded = own
+      const loaded = await this.#library.load(item.recipe?.workflow ?? (settings.generateWorkflow || BUILT_IN))
       const { analysis, info, titles } = loaded
+      if (analysis.prompt === undefined || !canRepaint(analysis)) throw new WorkflowError('Your image workflow cannot repaint an existing picture. Choose an edit workflow in the plugin settings, under "Workflows".')
       // Inside a mark only the new content counts. For the whole picture the old description must stay.
       const prompt = request.mask !== undefined ? request.change : request.description ?? [request.change, item.prompt].filter(Boolean).join('. ')
       repainted ||= request.mask === undefined
@@ -590,6 +591,16 @@ function sameShape({ width, height }: Item, own: [number, number] | undefined): 
   if (width === undefined || height === undefined) return undefined
   const scale = Math.sqrt(pixelsOf(own) / (width * height))
   return { width: width * scale, height: height * scale }
+}
+
+/** Pictures of about a megapixel keep their size when an edit model changes them. Others come out at a megapixel, which is what these models draw. */
+function editedSize(item: Item): [number, number] | undefined {
+  const own = sizeOf(item)
+  if (own === undefined) return undefined
+  const pixels = own[0] * own[1]
+  if (pixels > 700_000 && pixels < 1_600_000) return own
+  const scale = Math.sqrt((1024 * 1024) / pixels)
+  return [Math.round(own[0] * scale), Math.round(own[1] * scale)]
 }
 
 /** Pixels to shrink a picture to before repainting, when it is much larger than the workflow makes. */

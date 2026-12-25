@@ -65,7 +65,7 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
   const sameShape = original.width !== undefined && image.width !== undefined && Math.abs(original.width / original.height! - image.width / image.height!) < 0.01
   const base = fromOriginal ? original : image
   const ready = base.status === 'done' && change.trim() !== '' && !busy
-  const ask = view.editing === 'instruction' || (view.editing === 'automatic' && strokes.length === 0) ? 'instruction' : strokes.length > 0 ? 'description' : 'whole'
+  const ask = view.editing === 'instruction' ? (strokes.length > 0 ? 'marked' : 'instruction') : strokes.length > 0 ? 'description' : 'whole'
 
   const apply = async (): Promise<void> => {
     if (!ready) return

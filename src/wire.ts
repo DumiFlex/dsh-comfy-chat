@@ -51,8 +51,8 @@ export interface SessionView {
   /** Pictures the user brought along, which images were made from. */
   sources: ImageView[]
   picks: string[]
-  /** Whether edits follow instructions, repaint from a description, or do the second only in marked areas. */
-  editing: 'instruction' | 'description' | 'automatic'
+  /** Whether edits follow instructions or repaint from a description. */
+  editing: 'instruction' | 'description'
 }
 
 /** A part of a picture: its corner and size as parts of the picture's sides. */

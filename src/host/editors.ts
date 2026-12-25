@@ -3,6 +3,7 @@
 
 import { choicesOf, inputSpecs } from './graph.ts'
 import type { ApiWorkflow, ObjectInfo } from './types.ts'
+import type { Area } from '../wire.ts'
 
 export interface Editor { id: string; name: string; workflow: ApiWorkflow }
 
@@ -91,4 +92,13 @@ export const editors = (info: ObjectInfo): Editor[] => KNOWN.flatMap(([id, name,
   const workflow = build(info)
   return workflow !== undefined && runs(workflow, info) ? [{ id, name, workflow }] : []
 })
+export const isEditor = (id: string): boolean => KNOWN.some(([one]) => one === id)
+
+/** The request for a marked area. FLUX 3 is trained on boxes: [top, left, bottom, right] in thousandths, written behind the prompt as its layout nodes do. */
+export function markedPrompt(id: string, change: string, { x, y, width, height }: Area): string {
+  if (id !== 'edit:flux3-klein') return change
+  const bbox = [y, x, y + height, x + width].map((edge) => Math.min(1000, Math.max(0, Math.round(edge * 1000))))
+  return `Edit <ref_image_0> only inside the box <obj_1>: ${change.trim().replace(/[.!]+$/, '')}. Anything new fits completely inside <obj_1>, with matching light, shadows and style. Keep all other parts of the image completely unchanged. ${JSON.stringify([{ id: 'obj_1', bbox, desc: change.trim() }])}`
+}
+
 export const EDITOR_NAMES = KNOWN.map(([, name]) => name).join(' or ')

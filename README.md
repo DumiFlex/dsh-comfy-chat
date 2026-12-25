@@ -46,7 +46,7 @@ Workflows that need a model file you don't have are left out of what the chat mo
 | FLUX 3 Klein (first choice) | the distilled model, the Qwen3-VL 4B text encoder and the FLUX.2 VAE |
 | Qwen Image Edit 2511 | the model, the Qwen2.5-VL 7B text encoder and the Qwen Image VAE; much faster with the 4-step Lightning LoRA |
 
-It never downloads anything. Without a complete set it repaints the picture from a description with the model that made it. That is fine for a new mood, and poor at "the same, but the wall is blue". Marked areas are repainted that way too, unless you choose an edit workflow.
+It never downloads anything. Without a complete set it repaints the picture from a description with the model that made it. That is fine for a new mood, and poor at "the same, but the wall is blue". Marked areas follow the same rule, and only what you marked changes.
 
 ## Settings
 

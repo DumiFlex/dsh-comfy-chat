@@ -341,28 +341,30 @@ test('edit models: only complete ones that this ComfyUI can run are offered, the
   assert.deepEqual([qwen([]).steps, qwen([]).cfg, qwen(['Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors']).steps], [20, 4, 4])
 })
 
-test('edit: an installed edit model does whole pictures by itself, marks are still repainted by the model that made the picture', async () => {
+test('edit: an installed edit model does the edits by itself, and is told where the mark is', async () => {
   fake.info = withFiles(FLUX)
   await studio.generate('s', 'c1', { prompt: 'a cabin with a yellow wall', count: 1 })
   await finish(1)
   studio.view('s')
   await new Promise((done) => { setTimeout(done, 20) })
-  assert.equal(studio.view('s').editing, 'automatic')
+  assert.equal(studio.view('s').editing, 'instruction')
   const made = await tool('comfy_edit').execute({ action: 'edit', images: [1], change: 'Make the wall blue.' }, exec()) as { text: string }
   const job = fake.jobs.at(-1)!.workflow
   assert.deepEqual([job['6']!.inputs.text, job['3']!.class_type, /anew/.test(made.text)], ['Make the wall blue.', 'UNETLoader', false])
   assert.equal(job['1']!.inputs.image, 'job-1.png [output]')
+  const last = job[(job['21']!.inputs.images as [string, number])[0]]!
+  assert.deepEqual([last.class_type, last.inputs.width, last.inputs.height], ['ImageScale', 1024, 1024])
   assert.equal(images().at(-1)!.workflow, 'FLUX 3 Klein')
   const source = images()[0]!.id
   const area = { x: 0.4, y: 0.4, width: 0.1, height: 0.1 }
-  await studio.edit('s', [{ source, change: 'a red door', mask: png(512, 512), area }])
-  assert.equal(fake.jobs.at(-1)!.workflow['1']!.class_type, 'CheckpointLoaderSimple')
-  await studio.edit('s', [{ source, change: 'Make the door red.', mask: png(512, 512), area, workflow: 'edit:flux3-klein' }])
+  await studio.edit('s', [{ source, change: 'Make the door red.', mask: png(512, 512), area }])
   const close = fake.jobs.at(-1)!.workflow
   const [scaled] = close['2']!.inputs.image as [string, number]
   assert.equal(close[(close[scaled]!.inputs.image as [string, number])[0]]!.class_type, 'ImageCrop')
   assert.equal(close[(close['21']!.inputs.images as [string, number])[0]]!.class_type, 'ImageCompositeMasked')
   assert.match((await tool('comfy_workflows').execute({}, exec()) as { text: string }).text, /- FLUX 3 Klein \(changes an existing image, used now for edits\)/)
-  config.editWorkflow = 'edit:flux3-klein'
-  assert.equal(studio.view('s').editing, 'instruction')
+  const said = String(close['6']!.inputs.text)
+  assert.match(said, /only inside the box <obj_1>: Make the door red\. /)
+  // The part around the mark is 256 pixels wide and the mark sits in its middle: [top, left, bottom, right].
+  assert.deepEqual(JSON.parse(said.slice(said.indexOf('[{')))[0].bbox.map((edge: number) => Math.round(edge / 100)), [4, 4, 6, 6])
 })
