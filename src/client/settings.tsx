@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, 
 import { DEFAULTS, MAX_IMAGES, type Connection, type PromptStyle, type Settings, type Spot, type SpotView, type WorkflowDetail, type WorkflowSetup, type WorkflowSummary } from '../wire.ts'
 import { explain, workflowName, type Key, type Translate } from './locales.ts'
 import { allowed } from './notify.ts'
+import { PresetList } from './presets.tsx'
 import { call } from './store.ts'
 
 export interface Form {
@@ -12,7 +13,7 @@ export interface Form {
   set(field: string, value: unknown): Promise<boolean>
 }
 
-const Row = ({ title, hint, children, id }: { title: string; hint?: ReactNode; children: ReactNode; id?: string }): ReactNode => (
+export const Row = ({ title, hint, children, id }: { title: string; hint?: ReactNode; children: ReactNode; id?: string }): ReactNode => (
   <div className="dcc-setting">
     <div><label htmlFor={id} className="dcc-label">{title}</label>{hint !== undefined && <p className="dcc-hint">{hint}</p>}</div>
     <div className="dcc-control">{children}</div>
@@ -124,6 +125,7 @@ export function SettingsPage({ form, t }: { form: Form; t: Translate }): ReactNo
           }} />
         </Row>
       </section>
+      <PresetList t={t} />
       <Setup workflows={workflows} refresh={refresh} t={t} />
     </div>
   )

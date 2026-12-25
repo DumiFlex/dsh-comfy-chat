@@ -17,7 +17,7 @@ export function WishButton({ sessionId, t }: { sessionId: string; t: Translate }
   const button = useRef<HTMLButtonElement>(null)
   const wishes = view?.wishes ?? {}
   const what = [
-    ...(wishes.shape === undefined ? [] : [SHAPES[wishes.shape].join(':')]), ...(wishes.count === undefined ? [] : [wishes.count]), ...(wishes.model === undefined ? [] : [short(wishes.model)]),
+    ...(wishes.shape === undefined ? [] : [SHAPES[wishes.shape].join(':')]), ...(wishes.count === undefined ? [] : [wishes.count]), ...(wishes.model === undefined ? [] : [short(wishes.model)]), ...(view?.presets ?? []),
   ].join(' · ')
   const label = what === '' ? t('wish.open') : t('wish.now', { what })
   const close = (): void => { setOpen(false); button.current?.focus() }
@@ -92,6 +92,16 @@ function WishPanel({ wishes, anchor, change, close, leave, t }: PanelProps): Rea
             {models.map(({ name, note }) => <option key={name} value={name}>{note === undefined || note === '' ? short(name) : `${short(name)} (${note})`}</option>)}
           </select>
         </label>
+      )}
+      {choices !== undefined && choices.presets.length > 0 && (
+        <fieldset className="dcc-choice">
+          <legend>{t('wish.presets')}</legend>
+          {choices.presets.map(({ id, name }) => {
+            const chosen = wishes.presets ?? []
+            const next = chosen.includes(id) ? chosen.filter((one) => one !== id) : [...chosen, id]
+            return option(id, chosen.includes(id), () => { set({ presets: next.length === 0 ? undefined : next }) }, name)
+          })}
+        </fieldset>
       )}
       {tick('drafts', 'wish.drafts', 'wish.draftsHint')}
       {tick('check', 'wish.check', 'wish.checkHint')}

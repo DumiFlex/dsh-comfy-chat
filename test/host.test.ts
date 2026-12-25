@@ -11,8 +11,9 @@ import { Comfy, readHistory } from '../src/host/comfy.ts'
 import { readSettings } from '../src/host/config.ts'
 import { editors } from '../src/host/editors.ts'
 import { readPicture, zip } from '../src/host/files.ts'
-import { markedPrompt } from '../src/host/editors.ts'
+import { markedPrompt, pointed } from '../src/host/editors.ts'
 import { Library, safeName } from '../src/host/library.ts'
+import { Presets } from '../src/host/presets.ts'
 import { registerNotice } from '../src/host/notice.ts'
 import { handle, hostAllowed } from '../src/host/routes.ts'
 import { fileName, Studio, without } from '../src/host/studio.ts'
@@ -27,6 +28,7 @@ let config: Record<string, unknown>
 let comfy: Comfy
 let library: Library
 let studio: Studio
+let presets: Presets
 let key: string | undefined
 const HOME = process.env.DSH_HOME
 
@@ -34,7 +36,8 @@ const settings = () => readSettings(config)
 function start(): void {
   comfy = new Comfy({ baseUrl: () => settings().baseUrl, apiKey: async () => key, onEvent: (event) => { studio.onEvent(event) } })
   library = new Library(comfy, dir)
-  studio = new Studio(comfy, library, settings, dir)
+  presets = new Presets(comfy, dir)
+  studio = new Studio(comfy, library, settings, dir, presets)
 }
 beforeEach(async () => {
   fake = await fakeComfy()
@@ -62,7 +65,7 @@ async function finish(...numbers: number[]): Promise<void> {
   }
   await studio.settled('s', numbers, AbortSignal.timeout(5000))
 }
-const tool = (name: string) => makeTools({ studio, library, settings, attachments: () => ({ saveImage: async ({ data, mediaType }) => ({ attachmentId: 'a', mediaType, bytes: data.length, width: 1, height: 1 }) }) }).find((one) => one.name === name)!
+const tool = (name: string) => makeTools({ studio, library, presets, settings, attachments: () => ({ saveImage: async ({ data, mediaType }) => ({ attachmentId: 'a', mediaType, bytes: data.length, width: 1, height: 1 }) }) }).find((one) => one.name === name)!
 const exec = (cwd?: string) => ({ callId: 'c2', agent: { id: 's', session: { id: 's', header: { cwd } } }, signal: AbortSignal.timeout(5000) })
 
 test('generate: one job for each image, seeds count up, done images have a file and a size', async () => {
@@ -239,7 +242,7 @@ test('the model hears about clicks once, and an error there never breaks the cha
 })
 
 test('addresses: other sites cannot press buttons, the browser gets images but no ComfyUI address', async () => {
-  const server = createServer((req, res) => { void handle({ get: () => undefined } as never, { comfy, studio, library }, req, res) })
+  const server = createServer((req, res) => { void handle({ get: () => undefined } as never, { comfy, studio, library, presets }, req, res) })
   await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done) })
   const port = (server.address() as AddressInfo).port
   const ask = (path: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) => new Promise<{ status: number; headers: Record<string, unknown>; text: string }>((done, fail) => {
@@ -663,4 +666,96 @@ test('ready notice: once per chat when everything in it is finished', async () =
   await studio.cancel('s', images()[2]!.id)
   assert.deepEqual(studio.finished(String(news.at)).chats, [], 'cancelled by the user, who knows')
   assert.deepEqual(studio.finished('').chats, [], 'a browser that just opened hears nothing old')
+})
+
+test('combine: every picture has its own place, and numbers in the request point at the right one', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a cat', count: 3 })
+  await finish(1, 2, 3)
+  const ids = images().map(({ id }) => id)
+  await assert.rejects(studio.combine('s', ids.slice(1), 'x'), /needs an edit model/)
+  await assert.rejects(studio.combine('s', ids.slice(0, 1), 'x'), /at least two/)
+  fake.info = withFiles(FLUX)
+  await comfy.info(true)
+  studio.pick('s', ids[1]!)
+  studio.pick('s', ids[2]!)
+  await tool('comfy_edit').execute({ action: 'combine', images: [3, 2], change: 'Put the cat from image 2 next to the cat in image 3.' }, exec())
+  const klein = fake.jobs.at(-1)!.workflow
+  assert.deepEqual(studio.view('s').picks, [], 'the bar is free for the next choice')
+  const reference = Object.values(klein).find((node) => node.class_type === 'ReferenceMultiLatent')!.inputs
+  const shown = (link: unknown): unknown => { const node = klein[(link as [string, number])[0]]!; return node.class_type === 'LoadImage' ? node.inputs.image : shown(node.inputs.image) }
+  assert.deepEqual([shown(reference['images.image0']), shown(reference['images.image1'])], ['job-3.png [output]', 'job-2.png [output]'])
+  assert.equal(klein['6']!.inputs.text, 'Put the cat from <ref_image_1> next to the cat in <ref_image_0>.')
+  const group = studio.view('s').groups.at(-1)!
+  assert.deepEqual([group.kind, group.sources, group.images[0]!.kind, group.images[0]!.from], ['combine', [3, 2], 'edit', ids[2]])
+  fake.info = withFiles({ ...QWEN, lora: [] })
+  await comfy.info(true)
+  await studio.combine('s', ids, 'Bild 1, 画像 2 und 図3')
+  const qwen = fake.jobs.at(-1)!.workflow
+  const text = Object.values(qwen).filter((node) => node.class_type === 'TextEncodeQwenImageEditPlus')
+  assert.equal(text.length, 2)
+  for (const { inputs } of text) assert.ok(['image1', 'image2', 'image3'].every((name) => Array.isArray(inputs[name])))
+  assert.equal(text[0]!.inputs.prompt, 'image 1, image 2 und image 3')
+  assert.equal(pointed('edit:flux3-klein', 'The hat from the second picture', [7, 9]), 'The hat from <ref_image_1>')
+  assert.equal(pointed('x', '3 cats from image 30', [3, 9]), '3 cats from image 30')
+})
+
+test('styles: words and a LoRA for every image, chosen by name or at the message box, and kept when made again', async () => {
+  fake.info = withFiles({ lora: ['sd/oil.safetensors', 'mia.safetensors'] })
+  const oil = await presets.save({ name: 'Oil painting', kind: 'style', words: 'oil painting, thick strokes', lora: 'sd/oil.safetensors', strength: 0.8 })
+  const mia = await presets.save({ name: 'Mia', kind: 'character', words: 'mia, red hair', lora: 'mia.safetensors' })
+  await assert.rejects(presets.save({ name: 'oil PAINTING', kind: 'style', words: 'x' }), /already .*"oil PAINTING"/)
+  await assert.rejects(presets.save({ name: ' ', kind: 'style', words: 'x' }), /needs a name/)
+  await assert.rejects(presets.save({ name: 'Empty', kind: 'style' }), /needs words or a LoRA/)
+  await tool('comfy_generate').execute({ prompt: 'on a beach', count: 1, presets: ['mia', 'oil painting'] }, exec())
+  const job = () => fake.jobs.at(-1)!.workflow
+  const loras = () => Object.entries(job()).filter(([, node]) => node.class_type === 'LoraLoader')
+  assert.equal(job()['2']!.inputs.text, 'mia, red hair, oil painting, thick strokes, on a beach')
+  const [[first, one], [second, two]] = loras() as unknown as [[string, { inputs: Record<string, unknown> }], [string, { inputs: Record<string, unknown> }]]
+  assert.deepEqual([one.inputs.model, one.inputs.clip, one.inputs.strength_model, two.inputs.model, two.inputs.strength_model], [['1', 0], ['1', 1], 1, [first, 0], 0.8])
+  assert.deepEqual([job()['5']!.inputs.model, job()['2']!.inputs.clip, job()['3']!.inputs.clip, job()['6']!.inputs.vae], [[second, 0], [second, 1], [second, 1], ['1', 2]])
+  await finish(1)
+  assert.deepEqual([images()[0]!.prompt, images()[0]!.presets], ['on a beach', ['Mia', 'Oil painting']])
+  await studio.again('s', images()[0]!.id, { prompt: 'in a city' })
+  assert.deepEqual([loras().length, job()['2']!.inputs.text], [2, 'mia, red hair, oil painting, thick strokes, in a city'])
+  studio.wish('s', { presets: [oil.id, 'unknown'] })
+  assert.deepEqual([studio.view('s').wishes.presets, studio.view('s').presets], [[oil.id], ['Oil painting']])
+  assert.match(studio.briefing('s')!.text, /Oil painting.*applied by itself.*Saved by the user.*"Mia" \(character: mia, red hair\)/s)
+  await studio.generate('s', 'c1', { prompt: 'a dog', count: 1 })
+  assert.deepEqual([loras().length, job()['2']!.inputs.text], [1, 'oil painting, thick strokes, a dog'])
+  await studio.generate('s', 'c1', { prompt: 'a dog', count: 1, presets: [] })
+  assert.equal(loras().length, 0)
+  await assert.rejects(studio.generate('s', 'c1', { prompt: 'a dog', presets: ['Bob'] }), /no style or character called "Bob".*Oil painting, Mia/)
+  await presets.remove(mia.id)
+  assert.deepEqual((await studio.choices()).presets, [{ id: oil.id, name: 'Oil painting', kind: 'style' }])
+})
+
+test('characters: with only a picture, the edit model puts them into new pictures of any shape', async () => {
+  await studio.generate('s', 'c1', { prompt: 'a woman with red hair', count: 1 })
+  await finish(1)
+  await presets.save({ name: 'Ada', kind: 'character', words: 'a tall woman' }, await studio.bytes(images()[0]! as never))
+  const said = await tool('comfy_generate').execute({ prompt: 'Ada rides a bicycle', count: 1, presets: ['Ada'], width: 1344, height: 768 }, exec()) as { text: string }
+  assert.match(said.text, /only from the saved words/)
+  fake.info = withFiles(FLUX)
+  fake.info.EmptyFlux2LatentImage = objectInfo.EmptyLatentImage!
+  await comfy.info(true)
+  await tool('comfy_generate').execute({ prompt: 'Ada rides a bicycle', count: 1, presets: ['Ada'], width: 1344, height: 768 }, exec())
+  const job = fake.jobs.at(-1)!.workflow
+  assert.equal(job['1']!.inputs.image, 'dsh-comfy-chat/stored.png')
+  assert.match(String(job['6']!.inputs.text), /Ada is the character in <ref_image_0>.*a tall woman, Ada rides a bicycle/s)
+  const blank = job[(job['9']!.inputs.latent_image as [string, number])[0]]!
+  assert.deepEqual([blank.class_type, blank.inputs.width, blank.inputs.height], ['EmptyFlux2LatentImage', 1344, 768])
+  const last = images().at(-1)!
+  assert.deepEqual([last.kind, last.workflow, last.prompt, last.again], ['generate', 'FLUX 3 Klein', 'Ada rides a bicycle', true])
+  await finish(fake.jobs.length)
+  await studio.vary('s', [images().at(-1)!.id], 'small', 'c1', 1)
+  assert.match(String(fake.jobs.at(-1)!.workflow['6']!.inputs.text), /Ada is the character/)
+})
+
+test('LoRA words are read from the file', async () => {
+  fake.metadata = { ss_tag_frequency: JSON.stringify({ a: { mia: 40, 'red hair': 39, beach: 4 }, b: { mia: 10, 'red hair': 9 } }) }
+  assert.equal(await presets.suggest('mia.safetensors'), 'mia, red hair')
+  fake.metadata = { 'modelspec.trigger_phrase': 'miastyle' }
+  assert.equal(await presets.suggest('mia.safetensors'), 'miastyle')
+  fake.metadata = undefined
+  assert.equal(await presets.suggest('mia.safetensors'), undefined)
 })

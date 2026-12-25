@@ -7,11 +7,12 @@ import { service } from './dsh.ts'
 import { readPicture, zip } from './files.ts'
 import { isRecord } from './graph.ts'
 import type { Library } from './library.ts'
+import type { Presets } from './presets.ts'
 import type { Studio } from './studio.ts'
 import { WorkflowError } from './workflow.ts'
 import { ID, MAX_FILES, ROUTE, type Action, type Area, type Connection } from '../wire.ts'
 
-export interface RouteContext { comfy: Comfy; studio: Studio; library: Library }
+export interface RouteContext { presets: Presets; comfy: Comfy; studio: Studio; library: Library }
 
 const MAX_BODY = 40 * 1024 * 1024
 
@@ -47,7 +48,7 @@ async function readBody(req: IncomingMessage): Promise<any> {
   try { return JSON.parse(Buffer.concat(parts).toString('utf8')) } catch { throw new Refused(400, 'This is not JSON.') }
 }
 
-export async function handle(ctx: Context, { comfy, studio, library }: RouteContext, req: IncomingMessage, res: ServerResponse): Promise<void> {
+export async function handle(ctx: Context, { comfy, studio, library, presets }: RouteContext, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const json = (body: unknown, status = 200): void => {
     res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
     res.end(JSON.stringify(body))
@@ -69,6 +70,9 @@ export async function handle(ctx: Context, { comfy, studio, library }: RouteCont
         case 'image': return await sendImage(comfy, studio, url, res)
         case 'images': return await sendImages(studio, ask('ids').split(',').filter(Boolean), res)
         case 'choices': return json(await studio.choices())
+        case 'presets': await presets.ready; return json(presets.all)
+        case 'loras': return json(await library.loras())
+        case 'words': return json({ words: await presets.suggest(ask('lora')) })
         case 'workflows': return json(await library.list())
         case 'workflow': return json(await library.detail(ask('id')))
         default: throw new Refused(404, 'Unknown address.')
@@ -89,6 +93,11 @@ export async function handle(ctx: Context, { comfy, studio, library }: RouteCont
       case 'free': await comfy.freeMemory(); return json({})
       case 'configure': await library.configure(String(body.id), body.setup ?? {}); return json(await library.detail(String(body.id)))
       case 'import': return json({ id: await library.import(String(body.name ?? 'workflow'), body.workflow) })
+      case 'preset': {
+        const picture = typeof body.image === 'string' ? (await studio.download(body.image))?.bytes : undefined
+        return json(await presets.save(isRecord(body.preset) ? body.preset : {}, picture))
+      }
+      case 'forget': await presets.remove(String(body.id)); return json({})
       case 'remove': await library.remove(String(body.id)); return json({})
       default: throw new Refused(404, 'Unknown address.')
     }
@@ -142,6 +151,12 @@ async function act(studio: Studio, session: string, action: Action): Promise<voi
       const from = numbers([action.image])
       const { numbers: made } = await studio.edit(session, [{ source: action.image, change: action.change.trim(), mask, area: mask === undefined ? undefined : areaOf(action.area), add: action.add === true }])
       return studio.note(session, `The user edited ${from} into ${made.join(', ')} ("${action.change.trim().slice(0, 200)}"${mask === undefined ? '' : `, ${action.add === true ? 'added' : 'only'} in an area they marked`}).`)
+    }
+    case 'combine': {
+      if (typeof action.change !== 'string' || action.change.trim() === '') throw new WorkflowError('Say what should change.')
+      const from = numbers(picks)
+      const { numbers: made } = await studio.combine(session, picks, action.change.trim())
+      return studio.note(session, `The user combined ${from} into ${made.join(', ')} ("${action.change.trim().slice(0, 200)}").`)
     }
     case 'again': {
       const prompt = typeof action.prompt === 'string' && action.prompt.trim() !== '' ? action.prompt.trim() : undefined

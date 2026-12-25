@@ -1,11 +1,11 @@
 // One image in large, with its versions and the edit form.
 
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
-import type { ImageView } from '../wire.ts'
+import type { ImageView, Preset } from '../wire.ts'
 import { Icon } from './icons.tsx'
 import { explain, workflowName, type Translate } from './locales.ts'
 import { areaOf, maskOf, paint, type Stroke } from './mask.ts'
-import { allImages, counterpart, downloadUrl, family, imageUrl, reveal, showImage, useChat, useShownImage } from './store.ts'
+import { allImages, call, counterpart, downloadUrl, family, imageUrl, reveal, showImage, useChat, useShownImage } from './store.ts'
 
 /** Marks have the accent colour of the theme that is on right now. */
 const accent = (canvas: HTMLElement): string => getComputedStyle(canvas).getPropertyValue('--dcc-accent').trim() || 'rgb(65, 118, 230)'
@@ -89,6 +89,26 @@ function Again({ image, session, t }: { image: ImageView; session: string; t: Tr
       <label className="dcc-field"><span>{t('prompt')}</span><textarea rows={4} value={prompt} onChange={(event) => { setPrompt(event.target.value) }} /></label>
       <label className="dcc-tick"><input type="checkbox" checked={sameSeed} onChange={(event) => { setSameSeed(event.target.checked) }} /><span>{t('again.seed')}</span></label>
       <button type="submit" className="dcc-btn" disabled={busy || same || (text === '' && image.prompt !== '')}>{t('again.make')}</button>
+    </form>
+  )
+}
+
+/** Saves the picture under a name, to be asked for again. */
+function Keep({ image, t }: { image: ImageView; t: Translate }): ReactNode {
+  const [name, setName] = useState('')
+  const [words, setWords] = useState('')
+  const [result, setResult] = useState<{ saved: string } | { error: string }>()
+  const save = (): void => {
+    void call<Preset>('preset', { image: image.id, preset: { name: name.trim(), kind: 'character', words: words.trim() || undefined } })
+      .then(() => { setResult({ saved: name.trim() }); setName(''); setWords('') }, (problem: Error) => { setResult({ error: problem.message }) })
+  }
+  return (
+    <form className="dcc-form dcc-again" onSubmit={(event) => { event.preventDefault(); save() }}>
+      <p className="dcc-hint">{t('preset.keepHint')}</p>
+      <label className="dcc-field"><span>{t('preset.name')}</span><input type="text" value={name} onChange={(event) => { setName(event.target.value) }} /></label>
+      <label className="dcc-field"><span>{t('preset.words')}</span><textarea rows={2} value={words} onChange={(event) => { setWords(event.target.value) }} /></label>
+      {result !== undefined && ('saved' in result ? <p className="dcc-good" role="status">{t('preset.stored', { name: result.saved })}</p> : <p className="dcc-bad" role="alert">{explain(result.error, t)}</p>)}
+      <button type="submit" className="dcc-btn" disabled={name.trim() === ''}>{t('preset.store')}</button>
     </form>
   )
 }
@@ -200,6 +220,12 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
           <Again key={image.id} image={image} session={session} t={t} />
         </details>
       )}
+      {image.status === 'done' && other === undefined && (
+        <details>
+          <summary>{t('preset.keep')}</summary>
+          <Keep key={image.id} image={image} t={t} />
+        </details>
+      )}
       <details>
         <summary>{t('details')}</summary>
         <dl className="dcc-details">
@@ -207,6 +233,7 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
           {image.width !== undefined && <><dt>{t('size')}</dt><dd>{image.width} × {image.height}</dd></>}
           {image.workflow !== '' && <><dt>{t('workflow')}</dt><dd>{workflowName(image.workflow, t)}</dd></>}
           {image.model !== undefined && <><dt>{t('model')}</dt><dd>{image.model}</dd></>}
+          {image.presets !== undefined && <><dt>{t('preset.title')}</dt><dd>{image.presets.join(', ')}</dd></>}
           {image.seed !== undefined && <><dt>{t('seed')}</dt><dd>{image.seed}</dd></>}
         </dl>
       </details>
