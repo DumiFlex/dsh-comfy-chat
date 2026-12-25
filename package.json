@@ -1,6 +1,6 @@
 {
   "name": "dsh-comfy-chat",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Make, pick, upscale and edit images with your own ComfyUI, right in the DeepSeek Harness chat.",
   "keywords": [
     "dsh",
