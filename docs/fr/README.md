@@ -21,7 +21,7 @@ Demandez une image dans le chat : *« quatre versions d’un renard dans la ne
 
 - **Les images apparaissent sous la réponse** et prennent forme pendant que ComfyUI travaille. Le chat reste libre pendant ce temps. Cliquez sur une image en cours de création pour annuler seulement celle-là.
 - **Cliquez sur des images pour les sélectionner.** Une barre au-dessus de la zone de message propose alors **Agrandir**, **Variantes** et **Modifier**. Ces actions s’exécutent directement dans ComfyUI, sans attendre le modèle du chat ni consommer ses tokens.
-- **Ou dites-le simplement :** *« agrandis la 2 et la 3 »*, *« celle-ci, mais de nuit »*. Le modèle du chat connaît les numéros et votre sélection.
+- **Ou dites-le simplement :** *« agrandis la 2 et la 3 »*, *« celle-ci, mais de nuit »*. Le modèle du chat connaît les numéros et votre sélection. Vous pouvez aussi demander plusieurs images différentes d’un coup : *« un renard, un chat et une chouette, une image chacun »*.
 - **Modifier** ouvre l’image à côté du chat. Décrivez le changement pour toute l’image, ou peignez sur une zone : tout ce qui est en dehors de votre marque reste exactement comme avant. Vous pouvez revenir à n’importe quelle version.
 - **Vos propres images conviennent aussi.** Joignez-en une et dites ce qu’il faut en faire.
 
@@ -31,7 +31,7 @@ Le modèle du chat ne voit les images que si vous le lui demandez, car chacune o
 
 Sans configuration, le plugin utilise le premier checkpoint de ComfyUI. Pour de meilleurs résultats, choisissez vos propres workflows pour les nouvelles images, la modification, l’agrandissement et les variantes. Les workflows enregistrés dans ComfyUI apparaissent d’eux-mêmes dans la liste, sous-graphes compris, et vous pouvez importer des fichiers de workflow.
 
-Le plugin trouve tout seul le prompt, le prompt négatif, la taille, le seed et l’image source. Un prompt qui remplit des wildcards fonctionne aussi : demandez d’exécuter le workflow avec son propre prompt. Sous **Configurer un workflow**, vous pouvez corriger cela, choisir les autres valeurs que le modèle du chat peut changer (par défaut les étapes et la guidance) et lui laisser une note, par exemple « bon pour les portraits, écrire des prompts courts ».
+Le plugin trouve tout seul le prompt, le prompt négatif, la taille, le seed et l’image source. Un prompt qui remplit des wildcards fonctionne aussi : demandez d’exécuter le workflow avec son propre prompt. Sous **Configurer un workflow**, vous pouvez corriger cela, choisir les autres valeurs que le modèle du chat peut changer (par défaut les étapes et la guidance) et lui laisser une note, par exemple « bon pour les portraits, écrire des prompts courts ». Vous pouvez aussi y indiquer si son modèle préfère des tags ou des phrases, et les mots par lesquels chaque image commence ou qu’elle évite. Le modèle du chat lit tout cela avant d’écrire le premier prompt.
 
 **Plusieurs modèles pour un workflow :** cochez ceux qui conviennent sous **Configurer un workflow**, choisissez le modèle habituel et ajoutez une note comme « anime ». Demandez ensuite *« le modèle anime »* ou *« la même chose avec chaque modèle »* pour les voir côte à côte. Le modèle du chat ne peut utiliser que les modèles cochés, car un modèle d’une autre famille échoue dans le même workflow.
 

@@ -96,7 +96,7 @@ test('fill: one image for each job, sizes in steps of 16, the saved workflow unt
   const found = textToImage()
   const before = structuredClone(found.workflow)
   const job = fill(found, { prompt: 'a cat', negative: 'dogs', width: 1000, height: 700, seed: 7, options: { steps: '12' } }, info)
-  assert.deepEqual([job['2']!.inputs.text, job['3']!.inputs.text], ['a cat', 'dogs'])
+  assert.deepEqual([job['2']!.inputs.text, job['3']!.inputs.text], ['a cat', 'blurry, dogs'])
   assert.deepEqual(job['4']!.inputs, { width: 1008, height: 704, batch_size: 1 })
   assert.deepEqual([job['5']!.inputs.seed, job['5']!.inputs.steps], [7, 12])
   assert.deepEqual(found.workflow, before)
