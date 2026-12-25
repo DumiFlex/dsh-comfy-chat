@@ -1,6 +1,7 @@
 // The workflows a user can choose from: the built-in one, those saved in
 // ComfyUI, and imported files. Also what the user set for each of them.
 
+import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ComfyError, type Comfy } from './comfy.ts'
@@ -13,6 +14,9 @@ import { analyze, missingFiles, modelChoices, outputsOf, spotOf, spotsOf, starte
 import type { SessionView, WorkflowDetail, WorkflowKind, WorkflowSetup, WorkflowSummary } from '../wire.ts'
 
 export const BUILT_IN = 'built-in'
+/** Workflows that came inside of pictures. They are used by those pictures only and are in no list. */
+const PICTURE = 'picture:'
+const EDITABLE = 'You can edit it like any other.'
 
 export interface Loaded { id: string; name: string; full: ApiWorkflow; titles: Record<string, string>; analysis: Analysis; setup: WorkflowSetup; info: ObjectInfo }
 
@@ -64,6 +68,7 @@ export class Library {
 
   /** Finds a workflow by id, or by the name a person or the chat model used. */
   async find(wanted: string): Promise<WorkflowSummary> {
+    if (/^picture:[0-9a-f]+$/.test(wanted)) return { id: wanted, name: 'Workflow of the picture', source: 'imported' }
     const all = await this.list()
     const plain = wanted.trim().toLowerCase()
     const hit = all.find((item) => item.id === wanted) ?? all.find((item) => item.name.toLowerCase() === plain)
@@ -76,7 +81,10 @@ export class Library {
     const editor = editors(info).find((one) => one.id === id)
     if (editor !== undefined) return { full: editor.workflow, titles: {} }
     let raw: unknown
-    if (id.startsWith('comfyui:')) {
+    if (id.startsWith(PICTURE)) {
+      raw = await readJson(this.#pictureFile(id), undefined)
+      if (raw === undefined) throw new WorkflowError('This image cannot be made again, because it is not known how it was made.')
+    } else if (id.startsWith('comfyui:')) {
       try { raw = await this.#comfy.savedWorkflow(id.slice(8)) } catch (error) {
         if (error instanceof ComfyError && error.status === 404) throw new WorkflowError(`The workflow "${id.slice(8)}" is no longer saved in ComfyUI. Choose another one in the plugin settings.`)
         throw error
@@ -84,6 +92,10 @@ export class Library {
     } else {
       try { raw = JSON.parse(await readFile(join(this.#folder(), safeName(id.replace(/^imported:/, ''))), 'utf8')) } catch { throw new WorkflowError(`The imported workflow "${id.replace(/^imported:/, '')}" is missing. Choose another one in the plugin settings.`) }
     }
+    return this.#understand(raw, info)
+  }
+
+  #understand(raw: unknown, info: ObjectInfo): { full: ApiWorkflow; titles: Record<string, string> } {
     if (isApiWorkflow(raw)) {
       return { full: raw, titles: Object.fromEntries(Object.entries(raw).flatMap(([node, value]) => {
         const title = (value as { _meta?: { title?: unknown } })._meta?.title
@@ -92,6 +104,28 @@ export class Library {
     }
     const { workflow, titles } = graphToWorkflow(raw, info)
     return { full: workflow, titles }
+  }
+
+  #pictureFile(id: string): string { return join(this.#dir, 'pictures', `${id.slice(PICTURE.length)}.json`) }
+
+  /** Keeps the workflow a picture was made with, if it can make more of them here. Otherwise says why not. */
+  async keep(raw: unknown): Promise<{ id: string } | { reason: string }> {
+    if (raw === undefined) return { reason: `This picture does not say how it was made. ${EDITABLE}` }
+    const info = await this.#comfy.info()
+    let full: ApiWorkflow
+    let analysis: Analysis
+    try {
+      const nodes = isApiWorkflow(raw) ? [...new Set(Object.values(raw).map((node) => node.class_type))].filter((type) => info[type] === undefined) : []
+      if (nodes.length > 0) return { reason: `This picture was made with things your ComfyUI does not have: ${nodes.slice(0, 3).join(', ')}. ${EDITABLE}` }
+      full = this.#understand(raw, info).full
+      analysis = analyze(full, info)
+    } catch { return { reason: `This picture does not say how it was made. ${EDITABLE}` } }
+    if (analysis.image !== undefined) return { reason: `This picture was made from another picture, so there can be no more like it. ${EDITABLE}` }
+    const files = missingFiles(full, info)
+    if (files.length > 0) return { reason: `This picture was made with things your ComfyUI does not have: ${files.slice(0, 3).join(', ')}. ${EDITABLE}` }
+    const id = `${PICTURE}${createHash('sha256').update(JSON.stringify(full)).digest('hex').slice(0, 16)}`
+    await writeJson(this.#pictureFile(id), full)
+    return { id }
   }
 
   async load(id: string): Promise<Loaded> {

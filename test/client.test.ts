@@ -14,7 +14,7 @@ const { window } = new JSDOM('<!doctype html><body><div id="root"></div></body>'
 const { document } = window
 // jsdom has no canvas; marks are not looked at here.
 window.HTMLCanvasElement.prototype.getContext = (() => null) as never
-Object.assign(globalThis, { window, document, getComputedStyle: window.getComputedStyle.bind(window), requestAnimationFrame: window.requestAnimationFrame.bind(window), IS_REACT_ACT_ENVIRONMENT: true })
+Object.assign(globalThis, { window, document, FileReader: window.FileReader, getComputedStyle: window.getComputedStyle.bind(window), requestAnimationFrame: window.requestAnimationFrame.bind(window), IS_REACT_ACT_ENVIRONMENT: true })
 
 const image = (n: number, more: Partial<ImageView> = {}): ImageView => ({ id: `i${n}`, n, kind: 'generate', status: 'done', prompt: 'a fox', workflow: 'Built-in', width: 512, height: 512, ...more })
 let view: SessionView
@@ -36,6 +36,7 @@ globalThis.fetch = (async (address: string, init?: RequestInit) => {
   if (path === 'words') answer = { words: 'oil painting' }
   if (path === 'finished') answer = { at: ++revision, chats: address.endsWith('at=') ? [] : [{ session: 'known', count: 2, failed: 0, prompt: 'a fox' }] }
   if (path === 'connection') answer = { ok: true, version: '0.50.0', device: 'Test GPU', workflows: 1 }
+  if (path === 'open') answer = { image: 'i1', reason: sent.at(-1)!.body.name === 'plain.png' ? 'This picture does not say how it was made. You can edit it like any other.' : undefined, view: { ...view, revision: ++revision } }
   if (path === 'find') answer = { mask: 'data:image/png;base64,AAAA' }
   if (path === 'shelf') answer = { revision: ++revision, images: shelf }
   if (path === 'discard') answer = { kept: 1 }
@@ -131,7 +132,7 @@ const FOR_THE_MODEL = [
   '{} must be one of: {}.', '{} must be true or false.', '{} must be text.', 'This workflow has no option "{}". {}',
   'No image is picked. Name the image numbers, or ask the user to pick images.', 'There are no images in this chat yet.', 'There is no image {} in this chat. The newest is image {}.', 'Image {} is {}.',
   'The workflow "{}" has no place for a prompt.', 'The workflow "{}" has no saved prompt. Give one.', 'The workflow "{}" changes an existing picture. Choose one that makes new images in the plugin settings.',
-  'At most {} models at a time.', '{} is not a PNG, JPEG, WebP or GIF picture.',
+  'At most {} models at a time.',
   'It has no adjustable options.', 'Its options are: {}.',
   'This workflow cannot start from a picture, so these are new takes on the same prompt.',
   'No edit workflow is chosen in the plugin settings, and ComfyUI has no complete set of files for an edit model the plugin knows ({}), so the picture is painted anew from the description. Colors rarely change this way: say that you tried the change, not that it worked, and that an edit model follows instructions better.',
@@ -160,6 +161,27 @@ test('every problem the DSH side can report has a translation', () => {
   }
   assert.ok(seen > 40, `only ${seen} found`)
   assert.deepEqual(missing, [], 'add them to every file in src/client/locales as "problem.…", or to FOR_THE_MODEL when only the chat model reads them')
+})
+
+test('message box: a picture from the computer is opened next to the chat, or the button says what is missing', async () => {
+  show({ sources: [image(1, { kind: 'source', again: true })] })
+  await render('conversation.input.left')
+  const choose = async (name: string): Promise<void> => {
+    if (document.querySelector('.dcc-wishes') === null) await press('Settings for new images')
+    const input = document.querySelector<HTMLInputElement>('.dcc-wishes input[type=file]')!
+    Object.defineProperty(input, 'files', { configurable: true, value: [new window.File(['x'], name, { type: 'image/png' })] })
+    await act(async () => { input.dispatchEvent(new window.Event('change', { bubbles: true })) })
+    for (let round = 0; round < 50 && !sent.some(({ path, body }) => path === 'open' && body.name === name); round++) await act(async () => { await new Promise((done) => { setTimeout(done, 5) }) })
+    for (let round = 0; round < 3; round++) await settle()
+  }
+  const before = opened.length
+  await choose('plain.png')
+  assert.equal(sent.find(({ path }) => path === 'open')!.body.picture, 'data:image/png;base64,eA==')
+  assert.match(document.querySelector('.dcc-wishes')!.textContent!, /does not say how it was made/)
+  await choose('owl.png')
+  assert.equal(document.querySelector('.dcc-wishes'), null)
+  assert.equal(opened.length, before + 1)
+  opened.length = before
 })
 
 test('panel: no fixes where ComfyUI lacks the models for them', async () => {

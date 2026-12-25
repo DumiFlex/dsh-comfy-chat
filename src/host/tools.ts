@@ -80,12 +80,13 @@ const guideFor = ({ setup }: Loaded, style: PromptStyle | undefined): string => 
 export function makeTools({ presets, studio, library, settings, attachments }: ToolContext): Tool[] {
   const callOf = (exec: Execution): string => String(exec.rootCallId ?? exec.callId)
 
-  const show = async (items: Item[]): Promise<{ images: Attachment[]; problem?: string }> => {
+  const show = async (items: Item[], closely = false): Promise<{ images: Attachment[]; problem?: string }> => {
     const store = attachments()
     if (store === undefined) return { images: [], problem: 'This DSH cannot pass images to you.' }
     const images: Attachment[] = []
-    for (const item of items) {
-      const data = await studio.bytes(item)
+    const pictures = await (closely ? Promise.all(items.map((item) => studio.bytes(item))) : studio.glances(items))
+    for (const [at, item] of items.entries()) {
+      const data = pictures[at]!
       images.push(await store.saveImage({ data, mediaType: readPicture(data)?.mediaType ?? 'image/png', name: `image-${item.n}` }))
     }
     // A plain copy: tool results must be simple data.
@@ -225,12 +226,12 @@ export function makeTools({ presets, studio, library, settings, attachments }: T
     name: 'comfy_look',
     description: 'See finished images from this chat with your own eyes. Each one costs context, so use it only when the user asks for your opinion, or when you must see an image to answer.',
     host: 'independent',
-    parameters: { type: 'object', properties: { images: numbers } },
+    parameters: { type: 'object', properties: { images: numbers, closely: { type: 'boolean', description: 'Set it to judge small details, such as hands, faces in a crowd or writing. Otherwise you see a smaller copy, which costs about a quarter.' } } },
     output,
     async execute(args, exec) {
       if (settings().showImagesToModel === 'never') throw new WorkflowError('The user has turned off showing images to you. Ask them to describe the image instead.')
       const items = studio.resolve(sessionIdOf(exec.agent), args.images).slice(0, 8)
-      const { images, problem } = await show(items)
+      const { images, problem } = await show(items, args.closely === true)
       return { text: problem ?? `${list(items.map((item) => item.n))}, in order.`, images }
     },
   }, {

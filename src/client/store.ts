@@ -104,6 +104,12 @@ class Chat {
   wish(wishes: Wishes): Promise<boolean> { return this.#post('wish', { wishes }) }
   /** Without prompts the images are not made. */
   approve(group: string, prompts?: string[]): Promise<boolean> { return this.#post('approve', { group, prompts }) }
+  /** Hands over a picture from the user's computer. */
+  async open(name: string, picture: string): Promise<{ image: string; reason?: string }> {
+    const { view, ...opened } = await call<{ image: string; reason?: string; view: SessionView }>('open', { session: this.#id, name, picture })
+    this.#take(view)
+    return opened
+  }
   /** Something went wrong in the browser itself. */
   fail(error: string): void { this.#set({ error }) }
   dismiss(): void { this.#set({ error: undefined }) }

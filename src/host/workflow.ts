@@ -686,6 +686,14 @@ export function starter(info: ObjectInfo, usual?: string): ApiWorkflow {
   }
 }
 
+/** A copy with about a quarter of a megapixel, enough to see what a picture shows. */
+export const smaller = (info: ObjectInfo, image: string): ApiWorkflow => prune({
+  1: { class_type: 'LoadImage', inputs: { image } },
+  2: { class_type: 'ImageScaleToTotalPixels', inputs: { image: ['1', 0], upscale_method: 'lanczos', megapixels: SMALL, resolution_steps: 1 } },
+  3: { class_type: 'PreviewImage', inputs: { images: ['2', 0] } },
+}, info)
+export const SMALL = 0.25
+
 /** Twice the size, with an upscale model when ComfyUI has one. */
 export function upscaler(info: ObjectInfo, image: string, width: number, height: number): ApiWorkflow {
   const model = upscalers(info)[0]

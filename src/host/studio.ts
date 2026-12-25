@@ -3,15 +3,15 @@
 
 import { EDITOR_NAMES, isEditor, jobOf, markedPrompt, pointed } from './editors.ts'
 import { canExtend, cutting, extendPrompt, finding, roomFor, type Wanted } from './fixes.ts'
-import { randomInt, randomUUID } from 'node:crypto'
+import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { readdir, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ComfyError, loadName, type Comfy, type ComfyEvent, type ComfyFile } from './comfy.ts'
-import { readJson, readPicture, writeJson } from './files.ts'
+import { readJson, readPicture, workflowIn, writeJson } from './files.ts'
 import { BUILT_IN, type Library, type Loaded } from './library.ts'
 import type { Presets } from './presets.ts'
 import type { ApiWorkflow } from './types.ts'
-import { canRepaint, chooseModel, closeUp, editWithMark, extended, fill, modelName, optionNames, repaint, resized, roundSize, takesMark, upscaler, within, withPictures, WorkflowError, type Analysis, type CloseUp, type Values } from './workflow.ts'
+import { canRepaint, chooseModel, closeUp, editWithMark, extended, fill, modelName, optionNames, repaint, resized, roundSize, SMALL, smaller, takesMark, upscaler, within, withPictures, WorkflowError, type Analysis, type CloseUp, type Values } from './workflow.ts'
 import { MAX_IMAGES, SHAPES, type Area, type Choices, type Finished, type GroupKind, type GroupView, type ImageKind, type ImageView, type SessionView, type Settings, type Side, type Shape, type ShelfView, type Status, type Wishes } from '../wire.ts'
 
 /** Enough to make the same image again, or a changed one. */
@@ -58,6 +58,7 @@ const REPAINT_MARKED = 0.9
 /** Broken details are drawn anew, but in the same place and pose. */
 const REPAIR = 0.5
 const FIND_MS = 120_000
+const SMALLER_MS = 10_000
 const REPAINT_WHOLE = 0.6
 const POLL_MS = 2000
 const active = (item: Item): boolean => item.status === 'queued' || item.status === 'running'
@@ -606,6 +607,27 @@ export class Studio {
     await this.#submit(session, item)
   }
 
+  /** Adds a picture from the user's computer and picks it. One made by ComfyUI brings its own workflow along. */
+  async open(sessionId: string, name: string, bytes: Uint8Array): Promise<{ id: string; reason?: string }> {
+    const id = await this.bring(sessionId, `opened:${createHash('sha256').update(bytes).digest('hex')}`, name, bytes)
+    const session = this.#session(sessionId)
+    const item = session.items.find((one) => one.id === id)!
+    session.picks = [id]
+    this.note(sessionId, item.recipe === undefined ? `The user opened a picture from their computer as image ${item.n}.`
+      : `The user opened a picture that ComfyUI made as image ${item.n}, with the prompt ${JSON.stringify(item.prompt.slice(0, 600))}. For more like it use comfy_edit "vary", or comfy_generate with a changed prompt and the workflow "${item.recipe.workflow}".`)
+    return { id, reason: item.recipe === undefined ? (await this.#recipeOf(bytes)).reason : undefined }
+  }
+
+  async #recipeOf(bytes: Uint8Array): Promise<{ recipe?: Recipe; prompt: string; name: string; model?: string; reason?: string }> {
+    const kept = await this.#library.keep(workflowIn(bytes))
+    if ('reason' in kept) return { prompt: '', name: '', reason: kept.reason }
+    const { analysis, name } = await this.#library.load(kept.id)
+    const read = (ref: [string, string] | undefined): unknown => ref && analysis.workflow[ref[0]]!.inputs[ref[1]]
+    const [prompt, seed] = [read(analysis.prompt), read(analysis.seeds[0])]
+    const text = typeof prompt === 'string' ? prompt : ''
+    return { recipe: { workflow: kept.id, values: { prompt: text || undefined, seed: typeof seed === 'number' ? seed : randomInt(2 ** 32) } }, prompt: text, name, model: analysis.models?.usual }
+  }
+
   /** Adds a picture the user attached, so it can be edited like the others. */
   async bring(sessionId: string, origin: string, name: string, bytes: Uint8Array): Promise<string> {
     await this.ready
@@ -617,8 +639,9 @@ export class Studio {
     const extension = picture.mediaType.slice(6).replace('jpeg', 'jpg')
     const stored = await this.#comfy.upload(bytes, `${randomUUID().slice(0, 8)}.${extension}`)
     const cut = stored.lastIndexOf('/')
+    const { recipe, prompt, name: workflow, model } = await this.#recipeOf(bytes)
     const item: Item = {
-      id: randomUUID(), n: session.next++, kind: 'source', status: 'done', prompt: '', workflow: '', origin, width: picture.width, height: picture.height,
+      id: randomUUID(), n: session.next++, kind: 'source', status: 'done', prompt, workflow, model, recipe, origin, width: picture.width, height: picture.height,
       file: { filename: stored.slice(cut + 1), subfolder: cut < 0 ? '' : stored.slice(0, cut), type: 'input' },
     }
     session.items.push(item)
@@ -858,6 +881,17 @@ export class Studio {
   }
 
   bytes(item: Item): Promise<Buffer> { return this.#comfy.bytes(item.file!) }
+
+  /** Smaller copies cost the chat model a fraction. Nobody waits for them: when ComfyUI is busy, the images come whole. */
+  async glances(items: Item[]): Promise<Buffer[]> {
+    const idle = await this.#comfy.queue().then((jobs) => jobs.length === 0, () => false)
+    return Promise.all(items.map(async (item) => {
+      if (idle && pixelsOf(sizeOf(item)) > SMALL * 1024 * 1024 * 1.2) {
+        try { return await this.#comfy.bytes(await this.#comfy.once(smaller(await this.#comfy.info(), loadName(item.file!)), SMALLER_MS)) } catch { /* the whole image does as well */ }
+      }
+      return this.bytes(item)
+    }))
+  }
 
   // Telling the chat model
 

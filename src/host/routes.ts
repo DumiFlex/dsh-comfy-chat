@@ -88,6 +88,10 @@ export async function handle(ctx: Context, { comfy, studio, library, presets }: 
       case 'approve': await approve(studio, session, String(body.group), body.prompts); return json(studio.view(session))
       case 'cancel': await studio.cancel(session, String(body.image)); return json(studio.view(session))
       case 'act': await act(studio, session, body); return json(studio.view(session))
+      case 'open': {
+        const { id, reason } = await studio.open(session, String(body.name ?? 'picture').slice(0, 200), Buffer.from(String(body.picture).replace(/^data:[^,]*,/, ''), 'base64'))
+        return json({ image: id, reason, view: studio.view(session) })
+      }
       case 'find': {
         const words = typeof body.words === 'string' ? body.words.trim().slice(0, 200) : ''
         const point = Array.isArray(body.point) && body.point.length === 2 && body.point.every((part: unknown) => typeof part === 'number' && part >= 0 && part <= 1) ? body.point as [number, number] : undefined

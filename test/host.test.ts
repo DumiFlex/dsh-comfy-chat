@@ -10,11 +10,12 @@ import { afterEach, beforeEach, test } from 'node:test'
 import { Comfy, readHistory } from '../src/host/comfy.ts'
 import { readSettings } from '../src/host/config.ts'
 import { editors } from '../src/host/editors.ts'
-import { readPicture, zip } from '../src/host/files.ts'
+import { readPicture, workflowIn, zip } from '../src/host/files.ts'
 import { markedPrompt, pointed } from '../src/host/editors.ts'
 import { Library, safeName } from '../src/host/library.ts'
 import { Presets } from '../src/host/presets.ts'
 import { registerNotice } from '../src/host/notice.ts'
+import { dictionaries, explain, translator } from '../src/client/locales.ts'
 import { handle, hostAllowed } from '../src/host/routes.ts'
 import { fileName, Studio, without } from '../src/host/studio.ts'
 import { makeTools, readSource } from '../src/host/tools.ts'
@@ -882,4 +883,96 @@ test('fixes from the page and from the chat model', async () => {
   fake.finish(fake.jobs.at(-1)!.id)
   assert.match((await asked as { mask: string }).mask, /^data:image\/png;base64,/)
   assert.match((await post('find', { session: 's', image }) as { error: string }).error, /what to find/)
+})
+
+/** A PNG as ComfyUI saves it, with the workflow that made it. */
+function saved(texts: Record<string, unknown>): Buffer {
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data])
+    const [size, sum] = [Buffer.alloc(4), Buffer.alloc(4)]
+    size.writeUInt32BE(data.length)
+    sum.writeUInt32BE(crc32(body))
+    return Buffer.concat([size, body, sum])
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(640)
+  head.writeUInt32BE(960, 4)
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head),
+    ...Object.entries(texts).map(([key, value]) => chunk('tEXt', Buffer.from(`${key}\0${JSON.stringify(value)}`, 'latin1'))), chunk('IDAT', Buffer.alloc(8)), chunk('IEND', Buffer.alloc(0)),
+  ])
+}
+const drawn = (change: (workflow: ReturnType<typeof starter>) => void = () => {}): ReturnType<typeof starter> => {
+  const workflow = starter(objectInfo)
+  workflow['2']!.inputs.text = 'an owl in the rain'
+  workflow['5']!.inputs.seed = 41
+  workflow['5']!.inputs.steps = 33
+  change(workflow)
+  return workflow
+}
+
+test('a picture says how ComfyUI made it', () => {
+  assert.deepEqual(workflowIn(saved({ prompt: drawn() })), drawn())
+  assert.deepEqual(workflowIn(saved({ workflow: { nodes: [], links: [] } })), { nodes: [], links: [] })
+  assert.equal(workflowIn(saved({})), undefined)
+  assert.equal(workflowIn(png(10, 10)), undefined)
+  const broken = saved({ prompt: drawn() })
+  assert.equal(workflowIn(broken.subarray(0, 60)), undefined)
+})
+
+test('opening a picture made by ComfyUI: more like it, with its own workflow, also after a restart', async () => {
+  const opened = await studio.open('s', 'owl.png', saved({ prompt: drawn() }))
+  assert.equal(opened.reason, undefined)
+  const source = studio.view('s').sources[0]!
+  assert.deepEqual([source.prompt, source.again, source.width, studio.view('s').picks], ['an owl in the rain', true, 640, [opened.id]])
+  await studio.again('s', source.id, {})
+  const inputs = (at: number, node: string) => fake.jobs.at(at)!.workflow[node]!.inputs
+  assert.deepEqual([inputs(0, '2').text, inputs(0, '5').steps, inputs(0, '5').seed === 41], ['an owl in the rain', 33, false])
+  await studio.again('s', source.id, { prompt: 'an owl at night', sameSeed: true })
+  assert.deepEqual([inputs(-1, '2').text, inputs(-1, '5').seed], ['an owl at night', 41])
+  await studio.vary('s', [source.id], 'small', undefined, 1)
+  assert.deepEqual([inputs(-1, '5').steps, inputs(-1, '5').denoise], [33, 0.35])
+  assert.match(studio.briefing('s')!.text, /opened a picture that ComfyUI made as image 1.*"an owl in the rain".*"picture:\w+"/s)
+  assert.ok((await library.list()).every(({ id }) => !id.startsWith('picture:')))
+  await studio.close()
+  comfy.close()
+  start()
+  await studio.ready
+  await studio.again('s', source.id, {})
+  assert.equal(inputs(-1, '5').steps, 33)
+})
+
+test('opening other pictures: they can still be edited, and it says why there is no more like them', async () => {
+  const plain = await studio.open('s', 'photo.png', saved({}))
+  assert.match(plain.reason!, /how it was made/)
+  assert.equal(studio.view('s').sources[0]!.again, undefined)
+  const other = await studio.open('s', 'other.png', saved({ prompt: drawn((workflow) => { workflow['1']!.inputs.ckpt_name = 'elsewhere.safetensors' }) }))
+  assert.match(other.reason!, /elsewhere/)
+  const strange = await studio.open('s', 'strange.png', saved({ prompt: drawn((workflow) => { workflow['9'] = { class_type: 'NoSuchNode', inputs: {} } }) }))
+  assert.match(strange.reason!, /NoSuchNode/)
+  const german = translator((key) => dictionaries.de![key])
+  for (const { reason } of [plain, other, strange]) assert.match(explain(reason!, german), /^Dieses Bild/)
+  assert.equal(studio.view('s').sources.length, 3)
+  await assert.rejects(studio.open('s', 'text.png', Buffer.from('hello')), /not a PNG/)
+  const sent = await post('open', { session: 's', name: 'owl.png', picture: `data:image/png;base64,${saved({ prompt: drawn() }).toString('base64')}` }) as { image: string }
+  assert.equal(studio.view('s').sources.at(-1)!.id, sent.image)
+})
+
+test('looking: the model gets smaller copies, the whole image when asked or when ComfyUI is busy', async () => {
+  fake.size = 1024
+  await studio.generate('s', 'c1', { prompt: 'a fox', count: 2 })
+  await finish(1, 2)
+  const look = (more: object = {}) => tool('comfy_look').execute({ images: [1, 2], ...more }, exec()) as Promise<{ images: unknown[] }>
+  const asked = look()
+  while (fake.jobs.length < 4) await new Promise((done) => { setTimeout(done, 5) })
+  const kinds = Object.values(fake.jobs[2]!.workflow).map((node) => node.class_type)
+  assert.deepEqual(kinds, ['LoadImage', 'ImageScaleToTotalPixels', 'PreviewImage'])
+  fake.size = 512
+  fake.finish('job-3')
+  fake.finish('job-4')
+  assert.deepEqual((await asked).images.length, 2)
+  assert.equal((await look({ closely: true })).images.length, 2)
+  fake.others = ['x1']
+  assert.equal((await look()).images.length, 2)
+  assert.equal(fake.jobs.length, 4, 'no small copies')
 })

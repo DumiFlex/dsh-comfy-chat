@@ -81,6 +81,7 @@ export const CSS = `
 .dcc-stage img,.dcc-stage canvas{position:absolute;inset:0;display:block;width:100%;height:100%;user-select:none}
 .dcc-stage canvas{opacity:.55;pointer-events:none}
 .dcc-stage canvas[data-marking]{pointer-events:auto;cursor:crosshair;touch-action:none}.dcc-stage canvas[data-marking=point]{cursor:pointer}
+.dcc-bring{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .dcc-find{display:flex;gap:6px}.dcc-find input{flex:1;min-width:0}
 .dcc-repair{display:flex;align-items:center;gap:10px}.dcc-repair .dcc-btn{flex:none}
 .dcc-compare{touch-action:pan-y}
