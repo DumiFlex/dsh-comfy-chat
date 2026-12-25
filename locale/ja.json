@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Comfy Chat",
+    "description": "自分の ComfyUI で画像を生成、選択、アップスケール、編集できます。すべてチャットの中で行えます。",
+    "detail": "docs/ja/README.md"
+  }
+}
