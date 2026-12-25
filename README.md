@@ -3,7 +3,6 @@
 <p align="center">Make, pick, upscale and edit images with your own ComfyUI,<br>right in the <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> chat.</p>
 <p align="center"><b>English</b> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/zh/README.md">中文</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/ja/README.md">日本語</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/es/README.md">Español</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/fr/README.md">Français</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/de/README.md">Deutsch</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/ru/README.md">Русский</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/pt/README.md">Português</a></p>
 
-> [!NOTE]
 > Early version, not on npm yet. See [what has been tested](#what-has-been-tested).
 
 ## Install

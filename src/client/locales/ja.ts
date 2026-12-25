@@ -89,7 +89,7 @@ export const ja: Dictionary = {
   'set.edit': '編集',
   'set.editHint': '「自動」は、画像を生成したワークフローで描き直します。編集用モデルのほうが指示にずっとよく従います。',
   'set.automatic': '自動',
-  'set.builtIn': '内蔵、最初に見つかったチェックポイント',
+  'set.builtIn': '内蔵、最初のチェックポイント',
   'set.builtInName': '内蔵',
   'set.missing': '{name}（見つかりません）',
   'set.chat': 'チャット',

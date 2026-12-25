@@ -3,7 +3,6 @@
 <p align="center">自分の ComfyUI で画像を生成、選択、アップスケール、編集。<br><a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> のチャットの中で完結します。</p>
 <p align="center"><a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/README.md">English</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/zh/README.md">中文</a> · <b>日本語</b> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/es/README.md">Español</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/fr/README.md">Français</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/de/README.md">Deutsch</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/ru/README.md">Русский</a> · <a href="https://github.com/DumiFlex/dsh-comfy-chat/blob/main/docs/pt/README.md">Português</a></p>
 
-> [!NOTE]
 > 初期バージョンです。まだ npm にはありません。[テスト済みの内容](#テスト済みの内容)をご覧ください。
 
 ## インストール
