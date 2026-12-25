@@ -7,14 +7,15 @@ import { explain, workflowName, type Translate } from './locales.ts'
 import { areaOf, maskOf, paint, type Stroke } from './mask.ts'
 import { allImages, downloadUrl, family, imageUrl, reveal, showImage, useChat, useShownImage } from './store.ts'
 
-const MARK_COLOR = 'rgb(65, 118, 230)'
+/** Marks have the accent colour of the theme that is on right now. */
+const accent = (canvas: HTMLElement): string => getComputedStyle(canvas).getPropertyValue('--dcc-accent').trim() || 'rgb(65, 118, 230)'
 
 function Canvas({ image, strokes, marking, brush, onStroke, t }: { image: ImageView; strokes: Stroke[]; marking: boolean; brush: number; onStroke(stroke: Stroke): void; t: Translate }): ReactNode {
   const canvas = useRef<HTMLCanvasElement>(null)
   const current = useRef<Stroke | undefined>(undefined)
   const width = 1024
   const height = Math.round((width * (image.height ?? 1)) / (image.width ?? 1))
-  useEffect(() => { if (canvas.current !== null) paint(canvas.current, strokes, MARK_COLOR) }, [strokes, width, height])
+  useEffect(() => { if (canvas.current !== null) paint(canvas.current, strokes, accent(canvas.current)) }, [strokes, width, height])
   const at = (event: PointerEvent): [number, number] => {
     const box = event.currentTarget.getBoundingClientRect()
     return [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height]
@@ -24,12 +25,12 @@ function Canvas({ image, strokes, marking, brush, onStroke, t }: { image: ImageV
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     current.current = { size: brush, points: [at(event)] }
-    paint(event.currentTarget, [...strokes, current.current], MARK_COLOR)
+    paint(event.currentTarget, [...strokes, current.current], accent(event.currentTarget))
   }
   const move = (event: PointerEvent<HTMLCanvasElement>): void => {
     if (current.current === undefined) return
     current.current.points.push(at(event))
-    paint(event.currentTarget, [...strokes, current.current], MARK_COLOR)
+    paint(event.currentTarget, [...strokes, current.current], accent(event.currentTarget))
   }
   const up = (): void => {
     if (current.current !== undefined) onStroke(current.current)

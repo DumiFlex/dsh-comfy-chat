@@ -10,6 +10,7 @@ export const zh: Dictionary = {
   unpick: '取消选中图片 {n}',
   cancel: '取消图片 {n}',
   open: '打开图片 {n}',
+  aside: '在侧边栏打开图片 {n}',
   retry: '重试',
   waiting: '等待中',
   cancelled: '已取消',

@@ -10,6 +10,7 @@ export const ja: Dictionary = {
   unpick: '画像 {n} の選択を解除',
   cancel: '画像 {n} をキャンセル',
   open: '画像 {n} を開く',
+  aside: '画像 {n} をサイドバーで開く',
   retry: '再試行',
   waiting: '待機中',
   cancelled: 'キャンセル済み',

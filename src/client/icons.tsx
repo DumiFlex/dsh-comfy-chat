@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 const PATHS = {
   check: 'M3.5 8.5 6.5 11.5 12.5 4.5',
   open: 'M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9',
+  aside: 'M2.5 3h11v10h-11zM9.5 3v10',
   upscale: 'M2.5 9.5v4h4v-4zM6.5 2.5h7v7M13.5 2.5 8 8',
   vary: 'M2.5 2.5h7v7h-7zM12.5 6v6.5H6',
   edit: 'M10.5 3 13 5.5 5.5 13 2.5 13.5 3 10.5z',

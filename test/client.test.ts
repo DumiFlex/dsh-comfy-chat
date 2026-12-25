@@ -29,7 +29,11 @@ globalThis.fetch = (async (address: string, init?: RequestInit) => {
 }) as unknown as typeof fetch
 
 const { act, createElement } = require('react') as typeof import('react')
+const { createPortal } = require('react-dom') as typeof import('react-dom')
 const { createRoot } = require('react-dom/client') as typeof import('react-dom/client')
+
+// DSH's own image viewer, reduced to what this plugin hands it.
+const provided = (name: string): unknown => name === '@deepseek-ai/dsh-client-ui-primitives/client' ? { ImageLightbox: ({ src, alt }: { src: string; alt: string }) => createPortal(createElement('img', { className: 'viewer', src, alt }), document.body) } : require(name)
 
 const views: Record<string, (props: any) => ReactNode> = {}
 const disposers: (() => void)[] = []
@@ -49,7 +53,7 @@ const ctx = {
   uiConversation: { events: { register: () => {} } },
   configForms: { get: () => form },
 }
-;(window as any).__ModuleLoader__ = { load: ({ id, factory }: any) => { assert.equal(id, ID); factory(require).apply(ctx) } }
+;(window as any).__ModuleLoader__ = { load: ({ id, factory }: any) => { assert.equal(id, ID); factory(provided).apply(ctx) } }
 new Function(bundle)()
 
 let root: ReturnType<typeof createRoot> | undefined
@@ -145,6 +149,8 @@ test('gallery: only this turn, with progress, failures and picking', async () =>
   await press('Try again')
   assert.deepEqual(sent.slice(-2).map(({ path, body }) => [path, body.image]), [['cancel', 'i3'], ['act', 'i4']])
   await press('Open image 1')
+  assert.deepEqual([opened, document.querySelector('.viewer')?.getAttribute('src')], [[], `${ROUTE}/image?id=i1`])
+  await press('Open image 1 in the sidebar')
   assert.deepEqual(opened, [`dsh-resource://${ID}/s${session}`])
 })
 

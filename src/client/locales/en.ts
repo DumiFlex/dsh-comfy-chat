@@ -8,6 +8,7 @@ export const en = {
   unpick: 'Unpick image {n}',
   cancel: 'Cancel image {n}',
   open: 'Open image {n}',
+  aside: 'Open image {n} in the sidebar',
   retry: 'Try again',
   waiting: 'waiting',
   cancelled: 'cancelled',

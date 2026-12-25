@@ -10,6 +10,7 @@ export const fr: Dictionary = {
   unpick: 'Désélectionner l’image {n}',
   cancel: 'Annuler l’image {n}',
   open: 'Ouvrir l’image {n}',
+  aside: 'Ouvrir l’image {n} dans la barre latérale',
   retry: 'Réessayer',
   waiting: 'en attente',
   cancelled: 'annulée',

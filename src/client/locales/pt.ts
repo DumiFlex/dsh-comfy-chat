@@ -10,6 +10,7 @@ export const pt: Dictionary = {
   unpick: 'Desmarcar a imagem {n}',
   cancel: 'Cancelar a imagem {n}',
   open: 'Abrir a imagem {n}',
+  aside: 'Abrir a imagem {n} na barra lateral',
   retry: 'Tentar de novo',
   waiting: 'na fila',
   cancelled: 'cancelada',
