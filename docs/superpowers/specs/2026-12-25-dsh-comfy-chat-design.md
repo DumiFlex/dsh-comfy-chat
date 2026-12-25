@@ -36,6 +36,7 @@ Making images from a chat is mostly choosing: ask for several, keep the good one
 - **Tools return at once.** The model does not wait and is told that it has not seen the images. Only with "always show images" does it wait.
 - **Images have numbers** that are unique in a chat, so people, model and buttons mean the same one.
 - **Picks live on the host** and are toggled there. Sending whole lists from the browser lost a fast second click.
+- **People say which models fit a workflow.** File names do not show it, and a wrong one fails after a long load. Without any choice, only the workflow's own model is used.
 - **The mark is enforced after the model.** Image models never leave the rest alone completely, so the original is put back over the result outside the mark.
 - **Errors in the message hook are caught.** An error there would fail the whole chat turn.
 - **The plugin never touches the draft, paste or `conversation.input.attachments`.** That place has one owner, and Clean Paste wraps it.

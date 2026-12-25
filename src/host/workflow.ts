@@ -3,7 +3,7 @@
 
 import { activeSpecs, choicesOf, inputSpecs, isLink, isRecord, prune } from './graph.ts'
 import type { ApiWorkflow, ObjectInfo } from './types.ts'
-import type { Spot, SpotView, WorkflowKind, WorkflowSetup } from '../wire.ts'
+import type { ModelChoice, Spot, SpotView, WorkflowKind, WorkflowSetup } from '../wire.ts'
 
 export type SpotRef = [node: string, input: string]
 
@@ -23,7 +23,11 @@ export interface Analysis {
   sizeLinks?: [[string, number], [string, number]]
   seeds: SpotRef[]
   options: SpotRef[]
+  model?: SpotRef
+  models?: Models
 }
+
+export interface Models { own: string; usual: string; allowed: ModelChoice[] }
 
 export interface Values {
   prompt?: string
@@ -34,6 +38,7 @@ export interface Values {
   /** Name of the source picture as a load node takes it. */
   image?: string
   options?: Record<string, unknown>
+  model?: string
 }
 
 export class WorkflowError extends Error {}
@@ -205,12 +210,62 @@ export function analyze(full: ApiWorkflow, info: ObjectInfo, setup: WorkflowSetu
     }
   }
 
+  const model = has(setup.model) ?? findModel(workflow, info, sampler)
+
   const kind: WorkflowKind = image === undefined ? (prompt === undefined ? 'other' : 'generate') : prompt === undefined ? 'upscale' : 'edit'
-  const result: Analysis = { workflow, kind, output, sampler, prompt, negative, image, sizes, size, sizeLinks, seeds: [...seeds.values()], options: [] }
+  const result: Analysis = { workflow, kind, output, sampler, prompt, negative, image, sizes, size, sizeLinks, seeds: [...seeds.values()], options: [], model, models: model && modelsOf(workflow, info, model, setup) }
   result.options = setup.options !== undefined
     ? setup.options.map(has).filter((ref): ref is SpotRef => ref !== undefined)
     : defaultOptions(result, info)
   return result
+}
+
+/** Inputs that lead away from the model. Switches have types of their own and are followed. */
+const OTHER_LINES = new Set(['IMAGE', 'LATENT', 'CLIP', 'VAE', 'CONDITIONING', 'MASK', 'CONTROL_NET', 'INT', 'FLOAT', 'BOOLEAN', 'STRING'])
+
+/** The loader at the start of the model line. LoRA loaders and patches take a model and pass it on, so they are stepped over. */
+function findModel(workflow: ApiWorkflow, info: ObjectInfo, sampler: string | undefined): SpotRef | undefined {
+  if (sampler === undefined) return undefined
+  const inputs = workflow[sampler]!.inputs
+  const from = isLink(inputs.guider) ? workflow[inputs.guider[0]]?.inputs.model : inputs.model
+  if (!isLink(from)) return undefined
+  for (const id of upstream(workflow, from[0], (at, name) => OTHER_LINES.has(String(specOf(info, workflow, [at, name])?.[0])))) {
+    const specs = activeSpecs(info, workflow[id]!)
+    if (info[workflow[id]!.class_type]?.output?.includes('MODEL') !== true || specs.some(([, spec]) => spec[0] === 'MODEL')) continue
+    const hit = specs.find(([name, spec]) => /ckpt|unet|model|gguf|diffusion/i.test(name) && typeOf(spec) === 'choice' && typeof workflow[id]!.inputs[name] === 'string')
+    if (hit !== undefined) return [id, hit[0]]
+  }
+  return undefined
+}
+
+const modelFiles = (workflow: ApiWorkflow, info: ObjectInfo, ref: SpotRef): string[] =>
+  (choicesOf(specOf(info, workflow, ref) ?? []) ?? []).filter((name): name is string => typeof name === 'string')
+
+function modelsOf(workflow: ApiWorkflow, info: ObjectInfo, ref: SpotRef, setup: WorkflowSetup): Models {
+  const own = String(workflow[ref[0]]!.inputs[ref[1]])
+  const files = modelFiles(workflow, info, ref)
+  const ticked = (setup.models ?? []).filter(({ name }) => files.includes(name))
+  const allowed = ticked.some(({ name }) => name === own) ? ticked : [{ name: own }, ...ticked]
+  return { own, usual: allowed.some(({ name }) => name === setup.usualModel) ? setup.usualModel! : own, allowed }
+}
+
+/** For the settings page: every file the model input takes. */
+export const modelChoices = ({ workflow, model, models }: Analysis, info: ObjectInfo): { own: string; all: string[] } | undefined =>
+  model === undefined || models === undefined ? undefined : { own: models.own, all: modelFiles(workflow, info, model) }
+
+/** A model file without its folder and ending, as people say it. */
+export const modelName = (file: string): string => file.replace(/^.*[\\/]/, '').replace(/\.(safetensors|ckpt|pt|pth|bin|gguf|sft)$/i, '')
+
+/** The model file someone means. Only models the user allowed for this workflow count. */
+export function chooseModel({ models }: Analysis, wanted: string | undefined, workflow: string): string | undefined {
+  if (wanted === undefined || wanted.trim() === '') return models?.usual
+  if (models === undefined) throw new WorkflowError(`The workflow "${workflow}" has no model that can be changed.`)
+  const names = models.allowed.map(({ name }) => name)
+  const plain = modelName(wanted.trim()).toLowerCase()
+  const part = names.filter((name) => modelName(name).toLowerCase().includes(plain))
+  const hit = names.find((name) => name === wanted) ?? names.find((name) => modelName(name).toLowerCase() === plain) ?? (part.length === 1 ? part[0] : undefined)
+  if (hit === undefined) throw new WorkflowError(`"${wanted}" is not one of the models for "${workflow}". Available: ${names.map(modelName).join(', ')}. The user can allow more under "Set up a workflow" in the plugin settings.`)
+  return hit
 }
 
 /** Steps and guidance are the two settings people adjust most. */
@@ -285,6 +340,8 @@ export function fill(analysis: Analysis, values: Values, info: ObjectInfo, title
     if (analysis.prompt === undefined) throw new WorkflowError('This workflow has no place for a prompt. Choose it in the plugin settings.')
     set(analysis.prompt, values.prompt)
   }
+  const model = values.model ?? analysis.models?.usual
+  if (model !== undefined && analysis.model !== undefined && model !== analysis.models?.own) set(analysis.model, checkOption('model', model, specOf(info, workflow, analysis.model)))
   if (values.negative !== undefined && analysis.negative !== undefined) set(analysis.negative, values.negative)
   if (values.image !== undefined) {
     if (analysis.image === undefined) throw new WorkflowError('This workflow does not load an image.')
@@ -415,8 +472,9 @@ export const checkpoints = (info: ObjectInfo): string[] => listed(info, FIRST_CH
 export const upscalers = (info: ObjectInfo): string[] => listed(info, 'UpscaleModelLoader', 'model_name')
 
 /** The built-in text-to-image workflow, for a ComfyUI with a checkpoint but no saved workflow. */
-export function starter(info: ObjectInfo): ApiWorkflow {
-  const checkpoint = checkpoints(info)[0]
+export function starter(info: ObjectInfo, usual?: string): ApiWorkflow {
+  const all = checkpoints(info)
+  const checkpoint = usual !== undefined && all.includes(usual) ? usual : all[0]
   if (checkpoint === undefined) throw new WorkflowError('ComfyUI has no checkpoint model for the built-in workflow. Save a working workflow in ComfyUI, or import one, and choose it in the plugin settings.')
   const side = /xl|pony|illustrious|noob|animagine/i.test(checkpoint) ? 1024 : 512
   return {

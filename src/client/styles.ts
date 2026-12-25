@@ -90,6 +90,7 @@ export const CSS = `
 .dcc-options{display:flex;flex-direction:column;gap:2px;max-height:260px;margin:12px 0;padding:8px 12px;overflow-y:auto;border:1px solid var(--dcc-line);border-radius:9px}
 .dcc-options legend{padding:0 4px;font-weight:500}
 .dcc-options label{display:flex;align-items:baseline;gap:8px;min-width:0}.dcc-options span{overflow-wrap:anywhere}.dcc-options small{margin-left:auto;color:var(--dcc-soft);text-align:right;overflow-wrap:anywhere}
+.dcc-model{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}.dcc-model input[type=text]{min-height:30px;width:240px;font-size:13px}
 .dcc-options input{accent-color:var(--dcc-accent)}
 @media(prefers-reduced-motion:reduce){.dcc *,.dcc *::before{animation:none!important;transition:none!important}}
 `

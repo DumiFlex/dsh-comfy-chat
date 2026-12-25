@@ -33,6 +33,8 @@ Without any setup the plugin uses the first checkpoint ComfyUI has. For better r
 
 The plugin finds the prompt, negative prompt, size, seed and source picture by itself. Under **Set up a workflow** you can correct that, choose which other values the chat model may change (steps and guidance by default), and leave it a note, such as "good for portraits, write short prompts".
 
+**Several models for one workflow:** tick the ones that fit it under **Set up a workflow**, choose the usual one, and add a note such as "anime". Then ask for *"the anime model"*, or *"the same with each model"* to see them side by side. The chat model can only use models you ticked, because a model of another family fails in the same workflow.
+
 An edit model such as Qwen Image Edit or FLUX Kontext follows instructions much better than the automatic way, which repaints the picture with the model that made it.
 
 ## Settings

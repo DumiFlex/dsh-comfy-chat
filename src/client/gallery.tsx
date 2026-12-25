@@ -29,17 +29,21 @@ function heading(group: GroupView, sources: ImageView[], t: Translate): string |
 
 const KIND = { generate: undefined, source: undefined, upscale: 'upscaled', variation: 'variation', edit: 'edited' } as const
 
-function badge(image: ImageView, t: Translate): string {
+/** Only the file name tells models apart; folders and endings take up room. */
+const short = (model: string): string => model.replace(/^.*[\\/]/, '').replace(/\.\w+$/, '')
+
+function badge(image: ImageView, t: Translate, compare: boolean): string {
   const kind = KIND[image.kind]
   switch (image.status) {
     case 'queued': return `${image.n} · ${t('waiting')}`
     case 'running': return `${image.n} · ${Math.round((image.progress ?? 0) * 100)}%`
-    case 'done': return kind === undefined ? String(image.n) : `${image.n} · ${t(kind)}`
+    case 'done': if (compare && image.model !== undefined) return `${image.n} · ${short(image.model)}`
+      return kind === undefined ? String(image.n) : `${image.n} · ${t(kind)}`
     default: return `${image.n} · ${t(image.status)}`
   }
 }
 
-function Tile({ image, picked, session, t, open }: { image: ImageView; picked: boolean; session: string; t: Translate; open: GalleryProps['open'] }): ReactNode {
+function Tile({ image, picked, session, t, open, compare }: { compare: boolean; image: ImageView; picked: boolean; session: string; t: Translate; open: GalleryProps['open'] }): ReactNode {
   const { chat } = useChat(session)
   const [broken, setBroken] = useState<string>()
   const { n } = image
@@ -57,7 +61,7 @@ function Tile({ image, picked, session, t, open }: { image: ImageView; picked: b
         {image.status === 'running' && <span className="dcc-progress" style={{ width: `${(image.progress ?? 0) * 100}%` }} />}
       </button>
       {problem !== undefined && <p className="dcc-problem" title={problem}>{problem}</p>}
-      <span className="dcc-badge">{badge(image, t)}</span>
+      <span className="dcc-badge">{badge(image, t, compare)}</span>
       {picked && <span className="dcc-check"><Icon name="check" /></span>}
       {making && <span className="dcc-stop"><Icon name="close" /></span>}
       {done && <button type="button" className="dcc-open" aria-label={t('open', { n })} title={t('open', { n })} onClick={() => { open(session, image.id) }}><Icon name="open" /></button>}
@@ -84,11 +88,12 @@ function Groups({ calls, session, t, open }: { calls: string[]; session: string;
     <div className="dcc dcc-gallery">
       {groups.map((group) => {
         const title = heading(group, view.sources, t)
+        const compare = new Set(group.images.map((image) => image.model)).size > 1
         return (
           <section key={group.id} data-dcc-group={group.id} aria-label={title ?? names(group.images.map((image) => image.n), t)}>
             {title !== undefined && <div className="dcc-sub">{title}</div>}
             <div className="dcc-grid">
-              {group.images.map((image) => <Tile key={image.id} image={image} picked={view.picks.includes(image.id)} session={session} t={t} open={open} />)}
+              {group.images.map((image) => <Tile key={image.id} compare={compare} image={image} picked={view.picks.includes(image.id)} session={session} t={t} open={open} />)}
             </div>
           </section>
         )

@@ -135,6 +135,7 @@ function Setup({ workflows, refresh, t }: { workflows: WorkflowSummary[] | undef
   const [detail, setDetail] = useState<WorkflowDetail>()
   const [error, setError] = useState<string>()
   const file = useRef<HTMLInputElement>(null)
+  const saves = useRef(0)
   const ids = useId()
   const attempt = async (work: () => Promise<void>): Promise<void> => {
     setError(undefined)
@@ -153,7 +154,14 @@ function Setup({ workflows, refresh, t }: { workflows: WorkflowSummary[] | undef
 
   const save = (change: WorkflowSetup): void => {
     if (detail === undefined) return
-    void attempt(async () => { setDetail(await call<WorkflowDetail>('configure', { id: detail.id, setup: { ...detail.setup, ...change } })) })
+    const setup = { ...detail.setup, ...change }
+    const turn = ++saves.current
+    // Shown at once, so that a fast second click builds on the first one.
+    setDetail({ ...detail, setup })
+    void attempt(async () => {
+      const next = await call<WorkflowDetail>('configure', { id: detail.id, setup })
+      if (turn === saves.current) setDetail((now) => (now?.id === next.id ? next : now))
+    })
   }
   const load = (picked: File): void => {
     void attempt(async () => {
@@ -164,7 +172,7 @@ function Setup({ workflows, refresh, t }: { workflows: WorkflowSummary[] | undef
       setChosen(id)
     })
   }
-  const spot = (field: 'prompt' | 'negative' | 'image', title: Key, type: SpotView['type']): ReactNode => {
+  const spot = (field: 'prompt' | 'negative' | 'image' | 'model', title: Key, type: SpotView['type']): ReactNode => {
     if (detail === undefined) return null
     const label = (at: Spot | undefined): string => detail.spots.find((one) => one.spot === at)?.label ?? t('set.none')
     return (
@@ -177,7 +185,7 @@ function Setup({ workflows, refresh, t }: { workflows: WorkflowSummary[] | undef
     )
   }
   const allowed = new Set(detail?.setup.options ?? detail?.found.options)
-  const reserved = new Set([detail?.setup.prompt ?? detail?.found.prompt, detail?.setup.negative ?? detail?.found.negative])
+  const reserved = new Set([detail?.setup.prompt ?? detail?.found.prompt, detail?.setup.negative ?? detail?.found.negative, detail?.setup.model ?? detail?.found.model])
   const changed = detail !== undefined && Object.values(detail.setup).some((value) => value !== undefined)
 
   return (
@@ -186,7 +194,7 @@ function Setup({ workflows, refresh, t }: { workflows: WorkflowSummary[] | undef
       <Row title={t('set.choose')} hint={t('set.setupHint')} id={`${ids}which`}>
         <select id={`${ids}which`} value={chosen} onChange={(event) => { setChosen(event.target.value) }}>
           <option value="">–</option>
-          {(workflows ?? []).filter((item) => item.source !== 'built-in').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          {(workflows ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
         <button type="button" className="dcc-btn" onClick={() => { file.current?.click() }}>{t('set.import')}</button>
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={(event) => {
@@ -210,6 +218,8 @@ function Setup({ workflows, refresh, t }: { workflows: WorkflowSummary[] | undef
               </select>
             </Row>
           )}
+          {detail.found.model !== undefined && spot('model', 'set.modelSpot', 'choice')}
+          {detail.models !== undefined && <Models key={detail.id} models={detail.models} setup={detail.setup} save={save} t={t} />}
           <fieldset className="dcc-options">
             <legend>{t('set.options')}</legend>
             {detail.spots.filter((one) => one.type !== 'image' && !reserved.has(one.spot)).map((one) => (
@@ -234,5 +244,43 @@ function Setup({ workflows, refresh, t }: { workflows: WorkflowSummary[] | undef
         </div>
       )}
     </section>
+  )
+}
+
+/** Which model files fit this workflow. File names do not show it, so the user says. */
+function Models({ models, setup, save, t }: { models: NonNullable<WorkflowDetail['models']>; setup: WorkflowSetup; save(change: WorkflowSetup): void; t: Translate }): ReactNode {
+  const [search, setSearch] = useState('')
+  const id = useId()
+  const ticked = new Map((setup.models ?? []).map((one) => [one.name, one.note]))
+  const store = (next: Map<string, string | undefined>): void => { save({ models: [...next].map(([name, note]) => ({ name, note })) }) }
+  const shown = models.all.filter((name) => name.toLowerCase().includes(search.trim().toLowerCase()))
+  return (
+    <>
+      <fieldset className="dcc-options">
+        <legend>{t('set.models')}</legend>
+        <p className="dcc-hint">{t('set.modelsHint')}</p>
+        {models.all.length > 12 && <input type="text" value={search} placeholder={t('set.modelFilter')} aria-label={t('set.modelFilter')} onChange={(event) => { setSearch(event.target.value) }} />}
+        {shown.map((name) => (
+          <div key={name} className="dcc-model">
+            <label>
+              <input type="checkbox" checked={ticked.has(name)} onChange={(event) => {
+                const next = new Map(ticked)
+                if (event.target.checked) next.set(name, undefined)
+                else next.delete(name)
+                store(next)
+              }} />
+              <span>{name}</span>
+            </label>
+            {ticked.has(name) && <TextBox value={ticked.get(name) ?? ''} label={t('set.modelNote', { name })} placeholder={t('set.modelNoteExample')} onSave={(note) => { store(new Map(ticked).set(name, note)) }} />}
+          </div>
+        ))}
+      </fieldset>
+      <Row title={t('set.usual')} id={`${id}usual`}>
+        <select id={`${id}usual`} value={setup.usualModel ?? ''} onChange={(event) => { save({ usualModel: event.target.value }) }}>
+          <option value="">{t('set.own', { name: models.own })}</option>
+          {[...ticked.keys()].filter((name) => name !== models.own).map((name) => <option key={name} value={name}>{name}</option>)}
+        </select>
+      </Row>
+    </>
   )
 }

@@ -7,7 +7,7 @@ import { ComfyError, type Comfy } from './comfy.ts'
 import { readJson, writeJson } from './files.ts'
 import { graphToWorkflow, isApiWorkflow, isGraph, isRecord } from './graph.ts'
 import type { ApiWorkflow, ObjectInfo } from './types.ts'
-import { analyze, outputsOf, spotOf, spotsOf, starter, WorkflowError, type Analysis } from './workflow.ts'
+import { analyze, modelChoices, outputsOf, spotOf, spotsOf, starter, WorkflowError, type Analysis } from './workflow.ts'
 import type { WorkflowDetail, WorkflowSetup, WorkflowSummary } from '../wire.ts'
 
 export const BUILT_IN = 'built-in'
@@ -45,7 +45,7 @@ export class Library {
   }
 
   async #read(id: string, info: ObjectInfo): Promise<{ full: ApiWorkflow; titles: Record<string, string> }> {
-    if (id === BUILT_IN) return { full: starter(info), titles: {} }
+    if (id === BUILT_IN) return { full: starter(info, (await this.setups())[id]?.usualModel), titles: {} }
     let raw: unknown
     if (id.startsWith('comfyui:')) {
       try { raw = await this.#comfy.savedWorkflow(id.slice(8)) } catch (error) {
@@ -83,8 +83,9 @@ export class Library {
       ...summary, name, setup, kind: analysis.kind,
       found: {
         prompt: auto.prompt && spotOf(auto.prompt), negative: auto.negative && spotOf(auto.negative), image: auto.image && spotOf(auto.image),
-        output: auto.output, options: auto.options.map(spotOf), size: auto.size,
+        output: auto.output, model: auto.model && spotOf(auto.model), options: auto.options.map(spotOf), size: auto.size,
       },
+      models: modelChoices(analysis, info),
       spots: spotsOf(analysis.workflow, info, titles),
       outputs: outputsOf(full, info).map((node) => ({ id: node, label: `${titles[node] ?? full[node]!.class_type} (${node})` })),
     }
@@ -94,7 +95,8 @@ export class Library {
     const setups = { ...await this.setups() }
     const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() !== '' ? value.trim().slice(0, 4000) : undefined)
     const clean: WorkflowSetup = {
-      notes: text(setup.notes), prompt: text(setup.prompt), negative: text(setup.negative), image: text(setup.image), output: text(setup.output),
+      notes: text(setup.notes), prompt: text(setup.prompt), negative: text(setup.negative), image: text(setup.image), output: text(setup.output), model: text(setup.model), usualModel: text(setup.usualModel),
+      models: Array.isArray(setup.models) && setup.models.length > 0 ? setup.models.filter((one) => isRecord(one) && typeof one.name === 'string').slice(0, 200).map((one) => ({ name: one.name, note: text(one.note)?.slice(0, 200) })) : undefined,
       options: Array.isArray(setup.options) ? setup.options.filter((spot) => typeof spot === 'string').slice(0, 60) : undefined,
     }
     if (Object.values(clean).every((value) => value === undefined)) delete setups[id]

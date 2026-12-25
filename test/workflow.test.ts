@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { graphToWorkflow } from '../src/host/graph.ts'
-import { analyze, canRepaint, editWithMark, fill, optionNames, repaint, spotOf, starter, upscaler } from '../src/host/workflow.ts'
+import { analyze, canRepaint, editWithMark, chooseModel, fill, optionNames, repaint, spotOf, starter, upscaler } from '../src/host/workflow.ts'
 import type { ApiWorkflow } from '../src/host/types.ts'
 import { objectInfo as info } from './fake-comfy.ts'
 
@@ -108,6 +108,19 @@ test('fill: wrong options say what is right', () => {
   assert.throws(() => fill(found, { seed: 1, options: { stepz: 3 } }, info), /no option "stepz". Its options are: steps, sampler_name/)
   assert.throws(() => fill(found, { seed: 1, options: { steps: 0 } }, info), /steps must be a number from 1/)
   assert.throws(() => fill(found, { seed: 1, options: { sampler_name: 'nope' } }, info), /must be one of: euler/)
+})
+
+test('models: only the ones the user ticked, found by the name people say, the usual one otherwise', () => {
+  const workflow = converted(canvas())
+  const own = analyze(workflow, info)
+  assert.deepEqual([own.model, own.models], [['1', 'ckpt_name'], { own: 'base.safetensors', usual: 'base.safetensors', allowed: [{ name: 'base.safetensors' }] }])
+  assert.throws(() => chooseModel(own, 'photo', 'My flow'), /not one of the models for "My flow". Available: base\./)
+  const anime = 'SDXL\\anime_v3.safetensors'
+  const found = analyze(workflow, info, { models: [{ name: anime, note: 'anime' }, { name: 'deleted.safetensors' }], usualModel: anime })
+  assert.deepEqual(found.models!.allowed.map(({ name }) => name), ['base.safetensors', anime])
+  assert.deepEqual([chooseModel(found, undefined, ''), chooseModel(found, 'Anime', ''), chooseModel(found, 'base', '')], [anime, anime, 'base.safetensors'])
+  assert.equal(fill(found, { seed: 1 }, info)['1']!.inputs.ckpt_name, anime)
+  assert.equal(fill(found, { seed: 1, model: 'base.safetensors' }, info)['1']!.inputs.ckpt_name, 'base.safetensors')
 })
 
 test('repaint: starts from the picture, and a mark is put back over the original', () => {

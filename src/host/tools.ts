@@ -9,8 +9,8 @@ import { sessionIdOf } from './dsh.ts'
 import { readPicture } from './files.ts'
 import { BUILT_IN, type Library } from './library.ts'
 import { type Item, type Started, type Studio } from './studio.ts'
-import { optionNames, WorkflowError } from './workflow.ts'
-import { MAX_IMAGES, type Settings } from '../wire.ts'
+import { modelName, optionNames, WorkflowError } from './workflow.ts'
+import { MAX_IMAGES, type ModelChoice, type Settings } from '../wire.ts'
 
 export interface ToolContext { studio: Studio; library: Library; settings(): Settings; attachments(): Attachments | undefined }
 
@@ -54,6 +54,8 @@ export async function readSource(path: string, cwd: string | undefined): Promise
   return { path: real, bytes }
 }
 
+const describeModel = ({ name, note }: ModelChoice): string => `${modelName(name)}${note === undefined ? '' : ` (${note})`}`
+
 export function makeTools({ studio, library, settings, attachments }: ToolContext): Tool[] {
   const callOf = (exec: Execution): string => String(exec.rootCallId ?? exec.callId)
 
@@ -89,11 +91,12 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
 
   const options = { type: 'object', additionalProperties: true, description: 'Extra settings of the workflow by name, as listed by comfy_workflows. Leave out unless the user asks for something they control.' }
   const workflow = { type: 'string', description: 'Workflow name from comfy_workflows. Leave out to use the one the user chose.' }
+  const model = { type: 'string', description: 'Model name from comfy_workflows. Leave out unless the user asks for another model or style.' }
   const numbers = { type: 'array', items: { type: 'integer' }, description: 'Image numbers as shown in the chat. Leave out to use the images the user picked.' }
 
   return [{
     name: 'comfy_generate',
-    description: 'Make new images from a description with the user\'s ComfyUI. Use it whenever the user asks for a picture. Several images of one description are made by "count", not by several calls. For changes to an existing image use comfy_edit.',
+    description: 'Make new images from a description with the user\'s ComfyUI. Use it whenever the user asks for a picture. Several images of one description are made by "count", and several models by "models", not by several calls. For changes to an existing image use comfy_edit.',
     host: 'independent',
     parameters: {
       type: 'object',
@@ -105,6 +108,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
         height: { type: 'integer' },
         seed: { type: 'integer', minimum: 0, description: 'Only to repeat an earlier result.' },
         workflow, options,
+        models: { type: 'array', items: { type: 'string' }, maxItems: MAX_IMAGES, description: 'Model names from comfy_workflows. Leave out to use the usual model. Only when the user asks for another model or style, or wants to compare; then "count" is for each model.' },
       },
       required: ['prompt'],
     },
@@ -112,7 +116,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
     async execute(args, exec) {
       if (typeof args.prompt !== 'string' || args.prompt.trim() === '') throw new WorkflowError('Give a prompt.')
       const started = await studio.generate(sessionIdOf(exec.agent), callOf(exec), {
-        prompt: args.prompt, negative: args.negative_prompt, count: args.count, width: args.width, height: args.height, seed: args.seed, options: args.options,
+        prompt: args.prompt, negative: args.negative_prompt, count: args.count, width: args.width, height: args.height, seed: args.seed, options: args.options, models: Array.isArray(args.models) ? args.models.map(String) : undefined,
         workflow: typeof args.workflow === 'string' && args.workflow !== '' ? (await library.find(args.workflow)).id : undefined,
       })
       return answer(started, 'Started', exec)
@@ -130,7 +134,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
         change: { type: 'string', description: 'For "edit": what should be different, in English. Name the result, for example "the same scene at night under a full moon".' },
         strength: { type: 'string', enum: ['small', 'big'], description: 'For "vary": how different the new ones may be. Default small.' },
         count: { type: 'integer', minimum: 1, maximum: MAX_IMAGES, description: 'For "vary": how many of each. Default 2.' },
-        workflow, options,
+        workflow, options, model,
       },
       required: ['action'],
     },
@@ -150,7 +154,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
       if (args.action !== 'edit') throw new WorkflowError('action must be edit, upscale or vary.')
       if (typeof args.change !== 'string' || args.change.trim() === '') throw new WorkflowError('Say what should change.')
       const id = typeof args.workflow === 'string' && args.workflow !== '' ? (await library.find(args.workflow)).id : undefined
-      return answer(await studio.edit(session, ids.map((source) => ({ source, change: args.change, workflow: id, options: args.options })), callOf(exec)), 'Started', exec)
+      return answer(await studio.edit(session, ids.map((source) => ({ source, change: args.change, workflow: id, model: typeof args.model === 'string' ? args.model : undefined, options: args.options })), callOf(exec)), 'Started', exec)
     },
   }, {
     name: 'comfy_look',
@@ -166,7 +170,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
     },
   }, {
     name: 'comfy_workflows',
-    description: 'List the user\'s ComfyUI workflows, or show what one of them can adjust. Only needed when the user wants another model, style or setting than usual.',
+    description: 'List the user\'s ComfyUI workflows and their models, or show what one of them can adjust. Only needed when the user wants another model, style or setting than usual.',
     host: 'independent',
     parameters: { type: 'object', properties: { workflow: { type: 'string', description: 'Name of one workflow, to see its settings and notes.' } } },
     output,
@@ -176,7 +180,8 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
         const [all, setups] = [await library.list(), await library.setups()]
         const lines = all.slice(0, 100).map((item) => {
           const note = setups[item.id]?.notes?.split('\n')[0]?.slice(0, 160)
-          return `- ${item.name}${item.id === chosen ? ' (used now for new images)' : ''}${note === undefined ? '' : `: ${note}`}`
+          const models = setups[item.id]?.models ?? []
+          return `- ${item.name}${item.id === chosen ? ' (used now for new images)' : ''}${note === undefined ? '' : `: ${note}`}${models.length === 0 ? '' : `\n  Models: ${models.map(describeModel).join('; ')}`}`
         })
         return { text: lines.join('\n') }
       }
@@ -188,6 +193,7 @@ export function makeTools({ studio, library, settings, attachments }: ToolContex
         `${name}: ${uses}.`,
         analysis.size === undefined ? '' : `Usual size: ${analysis.size.join(' x ')}.`,
         adjustable.length === 0 ? 'No extra options.' : `Options and their usual values: ${adjustable.join('; ')}.`,
+        analysis.models === undefined ? '' : `Models: ${analysis.models.allowed.map((one) => `${describeModel(one)}${one.name === analysis.models!.usual ? ' [usual]' : ''}`).join('; ')}.`,
         setup.notes === undefined ? '' : `Notes from the user:\n${setup.notes}`,
       ].filter(Boolean).join('\n') }
     },

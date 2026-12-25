@@ -164,6 +164,22 @@ test('tools: the model is told not to describe what it has not seen, and sees im
   await assert.rejects(tool('comfy_edit').execute({ action: 'upscale', images: [9] }, exec()), /There is no image 9/)
 })
 
+test('tools: models are listed with their notes, compared with the same seed, and kept by variations', async () => {
+  const model = (at: number) => fake.jobs.at(at)!.workflow['1']!.inputs.ckpt_name
+  await library.configure('built-in', { models: [{ name: 'photo.safetensors', note: 'photos, slow' }] })
+  assert.match((await tool('comfy_workflows').execute({}, exec()) as { text: string }).text, /Built-in .*\n {2}Models: photo \(photos, slow\)/)
+  await tool('comfy_generate').execute({ prompt: 'a fox', models: ['base', 'photo'] }, exec())
+  assert.deepEqual([fake.jobs.length, model(0), model(1)], [2, 'base.safetensors', 'photo.safetensors'])
+  assert.equal(fake.jobs[0]!.workflow['5']!.inputs.seed, fake.jobs[1]!.workflow['5']!.inputs.seed)
+  await finish(1, 2)
+  assert.deepEqual(images().map((image) => image.model), ['base.safetensors', 'photo.safetensors'])
+  await tool('comfy_edit').execute({ action: 'vary', images: [2], count: 1 }, exec())
+  assert.equal(model(-1), 'photo.safetensors')
+  await tool('comfy_edit').execute({ action: 'edit', images: [2], change: 'at night', model: 'base' }, exec())
+  assert.equal(model(-1), 'base.safetensors')
+  await assert.rejects(tool('comfy_generate').execute({ prompt: 'x', models: ['anime'] }, exec()), /Available: base, photo/)
+})
+
 test('tools: "always" waits for the images and hands them over', async () => {
   config.showImagesToModel = 'always'
   const answer = tool('comfy_generate').execute({ prompt: 'a fox', count: 1 }, exec()) as Promise<{ text: string; images: unknown[] }>

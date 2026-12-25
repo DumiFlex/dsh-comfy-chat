@@ -4,7 +4,9 @@
    "required": {
     "ckpt_name": [
      [
-      "base.safetensors"
+      "base.safetensors",
+      "SDXL\\anime_v3.safetensors",
+      "photo.safetensors"
      ],
      {}
     ]

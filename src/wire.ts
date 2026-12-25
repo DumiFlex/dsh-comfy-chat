@@ -29,6 +29,8 @@ export interface ImageView {
   height?: number
   seed?: number
   workflow: string
+  /** The model file that made it, when the workflow has one that is known. */
+  model?: string
 }
 
 export interface GroupView {
@@ -67,12 +69,20 @@ export interface WorkflowSummary { id: string; name: string; source: 'built-in' 
 export type Spot = string
 export interface SpotView { spot: Spot; label: string; type: 'text' | 'number' | 'choice' | 'switch' | 'image'; value: unknown }
 
+export interface ModelChoice { name: string; note?: string }
+
 export interface WorkflowSetup {
   notes?: string
   prompt?: Spot
   negative?: Spot
   image?: Spot
   output?: string
+  /** The input that names the model file. */
+  model?: Spot
+  /** Models that fit this workflow. Only these and the workflow's own may be used. */
+  models?: ModelChoice[]
+  /** Used when nobody asks for another one; otherwise the workflow's own. */
+  usualModel?: string
   /** Extra inputs the chat model may change. */
   options?: Spot[]
 }
@@ -80,10 +90,12 @@ export interface WorkflowSetup {
 export interface WorkflowDetail extends WorkflowSummary {
   kind: WorkflowKind
   /** What the plugin found by itself; setup overrides it. */
-  found: { prompt?: Spot; negative?: Spot; image?: Spot; output?: string; options: Spot[]; size?: [number, number] }
+  found: { prompt?: Spot; negative?: Spot; image?: Spot; output?: string; model?: Spot; options: Spot[]; size?: [number, number] }
   setup: WorkflowSetup
   spots: SpotView[]
   outputs: { id: string; label: string }[]
+  /** Every model file the model input accepts, and the one saved in the workflow. */
+  models: { own: string; all: string[] } | undefined
 }
 
 export interface Connection { ok: boolean; message?: string; version?: string; device?: string; workflows?: number }

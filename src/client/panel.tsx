@@ -139,6 +139,7 @@ export function ImagePanel({ session, t }: { session: string; t: Translate }): R
           {image.prompt !== '' && <><dt>{t('prompt')}</dt><dd>{image.prompt}</dd></>}
           {image.width !== undefined && <><dt>{t('size')}</dt><dd>{image.width} × {image.height}</dd></>}
           {image.workflow !== '' && <><dt>{t('workflow')}</dt><dd>{image.workflow}</dd></>}
+          {image.model !== undefined && <><dt>{t('model')}</dt><dd>{image.model}</dd></>}
           {image.seed !== undefined && <><dt>{t('seed')}</dt><dd>{image.seed}</dd></>}
         </dl>
       </details>
