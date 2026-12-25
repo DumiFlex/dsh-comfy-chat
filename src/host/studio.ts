@@ -1,0 +1,524 @@
+// The images of every chat: starts jobs, follows them, remembers picks and
+// which image came from which. The only place that changes them.
+
+import { randomInt, randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import { ComfyError, loadName, type Comfy, type ComfyEvent, type ComfyFile } from './comfy.ts'
+import { readJson, readPicture, writeJson } from './files.ts'
+import { BUILT_IN, type Library, type Loaded } from './library.ts'
+import type { ApiWorkflow } from './types.ts'
+import { canRepaint, editWithMark, fill, optionNames, repaint, upscaler, WorkflowError, type Values } from './workflow.ts'
+import { MAX_IMAGES, type GroupKind, type GroupView, type ImageKind, type ImageView, type SessionView, type Settings, type Status } from '../wire.ts'
+
+/** Enough to make the same image again, or a changed one. */
+interface Recipe { workflow: string; values: Omit<Values, 'image'> }
+
+interface Item {
+  id: string
+  n: number
+  kind: ImageKind
+  from?: string
+  status: Status
+  promptId?: string
+  job?: ApiWorkflow
+  file?: ComfyFile
+  width?: number
+  height?: number
+  error?: string
+  prompt: string
+  change?: string
+  workflow: string
+  recipe?: Recipe
+  /** Marks a picture the user brought, so the same one is not added twice. */
+  origin?: string
+}
+interface Group { id: string; callId: string; kind: GroupKind; sources: number[]; strength?: 'small' | 'big'; change?: string; items: string[] }
+interface Session { id: string; next: number; items: Item[]; groups: Group[]; picks: string[]; used: number; news: string[] }
+
+export interface Started { numbers: number[]; group: string; note?: string }
+export interface GenerateRequest { prompt: string; negative?: string; count?: number; width?: number; height?: number; seed?: number; workflow?: string; options?: Record<string, unknown> }
+export interface EditRequest { source: string; change: string; mask?: Uint8Array; workflow?: string; options?: Record<string, unknown> }
+
+const STRENGTH = { small: 0.35, big: 0.7 }
+const REPAINT_MARKED = 0.85
+const REPAINT_WHOLE = 0.6
+const KEEP_SESSIONS = 200
+const POLL_MS = 2000
+const active = (item: Item): boolean => item.status === 'queued' || item.status === 'running'
+
+export class Studio {
+  #comfy: Comfy
+  #library: Library
+  #settings: () => Settings
+  #file: string
+  #sessions = new Map<string, Session>()
+  #live = new Map<string, { progress?: number; previews: number; preview?: { mediaType: string; bytes: Buffer }; missed: number }>()
+  #byPrompt = new Map<string, { session: Session; item: Item }>()
+  /** Events that arrive before ComfyUI's answer to the request that caused them. */
+  #early = new Map<string, ComfyEvent[]>()
+  #waiters = new Set<() => void>()
+  #revision = Date.now()
+  #timer: ReturnType<typeof setTimeout> | undefined
+  #saving: Promise<void> = Promise.resolve()
+  #saveTimer: ReturnType<typeof setTimeout> | undefined
+  #closed = false
+  readonly ready: Promise<void>
+
+  constructor(comfy: Comfy, library: Library, settings: () => Settings, dir: string) {
+    this.#comfy = comfy
+    this.#library = library
+    this.#settings = settings
+    this.#file = join(dir, 'images.json')
+    this.ready = this.#load()
+  }
+
+  async #load(): Promise<void> {
+    const saved = await readJson<Session[]>(this.#file, [])
+    for (const session of Array.isArray(saved) ? saved : []) {
+      this.#sessions.set(session.id, session)
+      for (const item of session.items) {
+        if (!active(item)) continue
+        if (item.promptId === undefined) { item.status = 'failed'; item.error = 'DSH was closed before this image was sent to ComfyUI.' } else this.#byPrompt.set(item.promptId, { session, item })
+      }
+    }
+    this.#follow()
+  }
+
+  #changed(session: Session): void {
+    this.#revision++
+    session.used = Date.now()
+    for (const wake of [...this.#waiters]) wake()
+    this.#saveTimer ??= setTimeout(() => { this.#saveTimer = undefined; void this.#save() }, 300)
+  }
+
+  #save(): Promise<void> {
+    if (this.#sessions.size > KEEP_SESSIONS) {
+      const old = [...this.#sessions.values()].filter((session) => !session.items.some(active)).sort((a, b) => a.used - b.used)
+      for (const session of old.slice(0, this.#sessions.size - KEEP_SESSIONS)) this.#sessions.delete(session.id)
+    }
+    this.#saving = this.#saving.then(() => writeJson(this.#file, [...this.#sessions.values()])).catch((error) => { console.warn(`[dsh-comfy-chat] could not save the image list: ${String(error)}`) })
+    return this.#saving
+  }
+
+  async close(): Promise<void> {
+    this.#closed = true
+    clearTimeout(this.#timer)
+    clearTimeout(this.#saveTimer)
+    if (this.#saveTimer !== undefined) await this.#save()
+    await this.#saving
+  }
+
+  #session(id: string): Session {
+    const known = this.#sessions.get(id)
+    if (known !== undefined) return known
+    const session: Session = { id, next: 1, items: [], groups: [], picks: [], used: Date.now(), news: [] }
+    this.#sessions.set(id, session)
+    return session
+  }
+
+  #locate(itemId: string): { session: Session; item: Item } | undefined {
+    for (const session of this.#sessions.values()) {
+      const item = session.items.find((one) => one.id === itemId)
+      if (item !== undefined) return { session, item }
+    }
+    return undefined
+  }
+
+  // Reading
+
+  view(sessionId: string): SessionView {
+    const session = this.#sessions.get(sessionId)
+    const editing = this.#settings().editWorkflow === '' ? 'description' : 'instruction'
+    if (session === undefined) return { revision: this.#revision, groups: [], sources: [], picks: [], editing }
+    const show = (item: Item): ImageView => {
+      const live = this.#live.get(item.id)
+      return {
+        id: item.id, n: item.n, kind: item.kind, from: item.from, status: item.status, error: item.error, prompt: item.prompt, change: item.change,
+        width: item.width, height: item.height, seed: item.kind === 'generate' ? item.recipe?.values.seed : undefined, workflow: item.workflow,
+        progress: item.status === 'running' ? live?.progress : undefined, preview: item.status === 'running' && live?.preview !== undefined ? live.previews : undefined,
+      }
+    }
+    const byId = new Map(session.items.map((item) => [item.id, item]))
+    return {
+      revision: this.#revision, editing, picks: session.picks,
+      sources: session.items.filter((item) => item.kind === 'source').map(show),
+      groups: session.groups.map(({ items, ...group }): GroupView => ({ ...group, images: items.map((id) => show(byId.get(id)!)) })),
+    }
+  }
+
+  /** The finished file, or the latest preview while the image is being made. */
+  image(itemId: string): { file: ComfyFile } | { mediaType: string; bytes: Buffer } | undefined {
+    const item = this.#locate(itemId)?.item
+    if (item?.file !== undefined) return { file: item.file }
+    return this.#live.get(itemId)?.preview
+  }
+
+  /** Turns numbers from the chat model into images. Without numbers: what is picked. */
+  resolve(sessionId: string, numbers: number[] | undefined): Item[] {
+    const session = this.#session(sessionId)
+    if (numbers === undefined || numbers.length === 0) {
+      const picked = session.picks.map((id) => session.items.find((item) => item.id === id)).filter((item): item is Item => item !== undefined)
+      if (picked.length === 0) throw new WorkflowError('No image is picked. Name the image numbers, or ask the user to pick images.')
+      return picked
+    }
+    return numbers.map((n) => {
+      const item = session.items.find((one) => one.n === n)
+      if (item === undefined) throw new WorkflowError(session.items.length === 0 ? 'There are no images in this chat yet.' : `There is no image ${n} in this chat. The newest is image ${session.next - 1}.`)
+      if (item.status !== 'done') throw new WorkflowError(`Image ${n} is ${item.status === 'queued' || item.status === 'running' ? 'not finished yet' : item.status}.`)
+      return item
+    })
+  }
+
+  /** Numbers of these images, for messages. */
+  resolveIds(sessionId: string, ids: string[]): number[] {
+    const items = this.#sessions.get(sessionId)?.items ?? []
+    return ids.flatMap((id) => items.find((item) => item.id === id)?.n ?? [])
+  }
+
+  // Making images
+
+  async generate(sessionId: string, callId: string, request: GenerateRequest): Promise<Started> {
+    await this.ready
+    const settings = this.#settings()
+    const count = Math.min(MAX_IMAGES, Math.max(1, Math.round(request.count ?? settings.imagesPerRequest)))
+    const loaded = await this.#library.load(request.workflow ?? (settings.generateWorkflow || BUILT_IN))
+    const { analysis, info, titles } = loaded
+    if (analysis.prompt === undefined) throw new WorkflowError(`The workflow "${loaded.name}" has no place for a prompt.`)
+    if (analysis.kind === 'edit' && request.workflow === undefined) throw new WorkflowError(`The workflow "${loaded.name}" changes an existing picture. Choose one that makes new images in the plugin settings.`)
+    const size = pickSize(request, analysis.size)
+    const first = request.seed ?? randomInt(2 ** 32)
+    const plans = Array.from({ length: count }, (_, index) => {
+      const values: Values = { prompt: request.prompt, negative: request.negative, ...size, seed: (first + index) % 2 ** 32, options: request.options }
+      return { workflow: fill(analysis, values, info, titles), recipe: { workflow: loaded.id, values }, name: loaded.name, prompt: request.prompt }
+    })
+    const notes = [
+      request.negative !== undefined && analysis.negative === undefined ? 'This workflow has no negative prompt, so that part was left out.' : '',
+      size !== undefined && analysis.sizes.length === 0 && analysis.sizeLinks === undefined ? 'This workflow decides the size itself, so the size was left out.' : '',
+    ].filter(Boolean)
+    const started = await this.#start(this.#session(sessionId), { callId, kind: 'generate', sources: [] }, plans)
+    return { ...started, note: notes.join(' ') || undefined }
+  }
+
+  async upscale(sessionId: string, ids: string[], callId?: string): Promise<Started> {
+    const { session, items } = this.#sources(sessionId, ids)
+    const setting = this.#settings().upscaleWorkflow
+    const loaded = setting === '' ? undefined : await this.#library.load(setting)
+    if (loaded !== undefined && loaded.analysis.image === undefined) throw new WorkflowError(`The workflow "${loaded.name}" does not load an image, so it cannot upscale one.`)
+    const info = await this.#comfy.info()
+    const plans = items.map((item) => {
+      const image = loadName(item.file!)
+      const recipe = item.recipe
+      const shared = { recipe, name: loaded?.name ?? 'Built-in upscale', prompt: item.prompt, from: item }
+      if (loaded === undefined) {
+        if (item.width === undefined || item.height === undefined) throw new WorkflowError(`The size of image ${item.n} is not known.`)
+        return { ...shared, workflow: upscaler(info, image, item.width, item.height) }
+      }
+      // Upscalers that repaint need to know what the picture shows.
+      const prompt = loaded.analysis.prompt !== undefined && item.prompt !== '' ? item.prompt : undefined
+      return { ...shared, workflow: fill(loaded.analysis, { image, prompt, seed: randomInt(2 ** 32) }, info, loaded.titles) }
+    })
+    return this.#start(session, { callId: callId ?? this.#home(session, items), kind: 'upscale', sources: items.map((item) => item.n) }, plans)
+  }
+
+  async vary(sessionId: string, ids: string[], strength: 'small' | 'big', callId?: string, each = 2): Promise<Started> {
+    const { session, items } = this.#sources(sessionId, ids)
+    const settings = this.#settings()
+    const plans: Plan[] = []
+    let fresh = false
+    for (const item of items) {
+      const loaded = await this.#library.load(settings.variationWorkflow || item.recipe?.workflow || settings.generateWorkflow || BUILT_IN)
+      const { analysis, info, titles } = loaded
+      const sameWorkflow = item.recipe?.workflow === loaded.id
+      const base: Omit<Values, 'seed'> = sameWorkflow ? { ...item.recipe!.values } : {}
+      if (analysis.prompt !== undefined && item.prompt !== '') base.prompt = item.prompt
+      for (let copy = 0; copy < Math.min(MAX_IMAGES, Math.max(1, each)); copy++) {
+        const values: Values = { ...base, seed: randomInt(2 ** 32) }
+        const shared = { recipe: { workflow: loaded.id, values }, name: loaded.name, prompt: item.prompt, from: item }
+        const image = loadName(item.file!)
+        if (analysis.image !== undefined) plans.push({ ...shared, recipe: item.recipe, workflow: fill(analysis, { ...values, image }, info, titles) })
+        else if (canRepaint(analysis)) plans.push({ ...shared, workflow: repaint(analysis, fill(analysis, values, info, titles), { image, denoise: STRENGTH[strength], masked: false, maxPixels: shrink(item, analysis.size) }) })
+        else { fresh = true; plans.push({ ...shared, workflow: fill(analysis, values, info, titles) }) }
+      }
+    }
+    const started = await this.#start(session, { callId: callId ?? this.#home(session, items), kind: 'variation', strength, sources: items.map((item) => item.n) }, plans)
+    return fresh ? { ...started, note: 'This workflow cannot start from a picture, so these are new takes on the same prompt.' } : started
+  }
+
+  async edit(sessionId: string, requests: EditRequest[], callId?: string): Promise<Started> {
+    const { session, items } = this.#sources(sessionId, requests.map((request) => request.source))
+    const settings = this.#settings()
+    const plans: Plan[] = []
+    for (const [index, item] of items.entries()) {
+      const request = requests[index]!
+      const image = request.mask === undefined ? loadName(item.file!) : await this.#comfy.uploadMarked(request.mask, item.file!, `marked-${randomUUID().slice(0, 8)}.png`)
+      const wanted = request.workflow ?? settings.editWorkflow
+      const seed = randomInt(2 ** 32)
+      const shared = { name: '', prompt: request.change, change: request.change, from: item }
+      if (wanted !== '') {
+        const loaded = await this.#library.load(wanted)
+        if (loaded.analysis.image === undefined || loaded.analysis.prompt === undefined) throw new WorkflowError(`The workflow "${loaded.name}" cannot edit: it needs a place for an image and one for text.`)
+        const filled = fill(loaded.analysis, { prompt: request.change, image, seed, options: request.options }, loaded.info, loaded.titles)
+        // An instruction like "make it night" does not describe the picture, so keep the old description with it.
+        plans.push({ ...shared, name: loaded.name, prompt: [item.prompt, request.change].filter(Boolean).join('. '), recipe: item.recipe, workflow: request.mask === undefined ? filled : editWithMark(loaded.analysis, filled, image) })
+        continue
+      }
+      const loaded = await this.#library.load(item.recipe?.workflow ?? (settings.generateWorkflow || BUILT_IN))
+      const { analysis, info, titles } = loaded
+      if (analysis.prompt === undefined || !canRepaint(analysis)) throw new WorkflowError('Your image workflow cannot repaint an existing picture. Choose an edit workflow in the plugin settings, under "Workflows".')
+      // Inside a mark only the new content counts. For the whole picture the old description must stay.
+      const prompt = request.mask !== undefined ? request.change : [request.change, item.prompt].filter(Boolean).join('. ')
+      const base: Partial<Values> = item.recipe?.workflow === loaded.id ? item.recipe.values : {}
+      const values: Values = { ...base, prompt, seed, options: { ...base.options, ...request.options } }
+      plans.push({
+        ...shared, name: loaded.name, recipe: { workflow: loaded.id, values: { ...values, prompt: request.mask === undefined ? prompt : item.prompt } },
+        prompt: request.mask === undefined ? prompt : item.prompt,
+        workflow: repaint(analysis, fill(analysis, values, info, titles), { image, denoise: request.mask === undefined ? REPAINT_WHOLE : REPAINT_MARKED, masked: request.mask !== undefined, maxPixels: request.mask === undefined ? shrink(item, analysis.size) : undefined }),
+      })
+    }
+    return this.#start(session, { callId: callId ?? this.#home(session, items), kind: 'edit', change: requests[0]!.change, sources: items.map((item) => item.n) }, plans)
+  }
+
+  /** Runs a failed or cancelled image again, as it was. */
+  async retry(sessionId: string, id: string): Promise<void> {
+    await this.ready
+    const session = this.#session(sessionId)
+    const item = session.items.find((one) => one.id === id)
+    if (item?.job === undefined || active(item)) return
+    item.status = 'queued'
+    item.error = undefined
+    await this.#submit(session, item)
+  }
+
+  /** Adds a picture the user attached, so it can be edited like the others. */
+  async bring(sessionId: string, origin: string, name: string, bytes: Uint8Array): Promise<string> {
+    await this.ready
+    const session = this.#session(sessionId)
+    const known = session.items.find((item) => item.origin === origin)
+    if (known !== undefined) return known.id
+    const picture = readPicture(bytes)
+    if (picture === undefined) throw new WorkflowError(`${name} is not a PNG, JPEG, WebP or GIF picture.`)
+    const extension = picture.mediaType.slice(6).replace('jpeg', 'jpg')
+    const stored = await this.#comfy.upload(bytes, `${randomUUID().slice(0, 8)}.${extension}`)
+    const cut = stored.lastIndexOf('/')
+    const item: Item = {
+      id: randomUUID(), n: session.next++, kind: 'source', status: 'done', prompt: '', workflow: '', origin, width: picture.width, height: picture.height,
+      file: { filename: stored.slice(cut + 1), subfolder: cut < 0 ? '' : stored.slice(0, cut), type: 'input' },
+    }
+    session.items.push(item)
+    this.#changed(session)
+    return item.id
+  }
+
+  #sources(sessionId: string, ids: string[]): { session: Session; items: Item[] } {
+    const session = this.#session(sessionId)
+    const items = ids.map((id) => session.items.find((item) => item.id === id))
+    if (items.length === 0) throw new WorkflowError('No image is picked.')
+    if (items.length > MAX_IMAGES) throw new WorkflowError(`At most ${MAX_IMAGES} images at a time.`)
+    return { session, items: items.map((item) => {
+      if (item?.file === undefined) throw new WorkflowError(item === undefined ? 'This image is no longer in the chat.' : `Image ${item.n} is not finished yet.`)
+      return item
+    }) }
+  }
+
+  /** The turn a button's result is shown under: the one its source image is in. */
+  #home(session: Session, items: Item[]): string {
+    const group = session.groups.findLast((one) => items.some((item) => one.items.includes(item.id))) ?? session.groups.at(-1)
+    return group?.callId ?? ''
+  }
+
+  async #start(session: Session, about: Omit<Group, 'id' | 'items'>, plans: Plan[]): Promise<Started> {
+    const items = plans.map((plan): Item => ({
+      id: randomUUID(), n: session.next++, kind: about.kind, from: plan.from?.id, status: 'queued', prompt: plan.prompt, change: plan.change,
+      workflow: plan.name, recipe: plan.recipe, job: plan.workflow,
+    }))
+    const group: Group = { id: randomUUID(), ...about, items: items.map((item) => item.id) }
+    session.items.push(...items)
+    session.groups.push(group)
+    // What was picked is being worked on now; the bar is free for the next choice.
+    const used = new Set(plans.map((plan) => plan.from?.id))
+    session.picks = session.picks.filter((id) => !used.has(id))
+    this.#changed(session)
+    for (const item of items) if (item.status === 'queued') await this.#submit(session, item)
+    const failed = items.filter((item) => item.status === 'failed')
+    if (failed.length === items.length) {
+      // Nothing started: leave no empty tiles behind, and let the caller say why.
+      session.items = session.items.filter((item) => !items.includes(item))
+      session.groups = session.groups.filter((one) => one !== group)
+      if (session.next === items.at(-1)!.n + 1) session.next = items[0]!.n
+      this.#changed(session)
+      throw new ComfyError(failed[0]?.error ?? 'ComfyUI did not accept the workflow.')
+    }
+    return { numbers: items.map((item) => item.n), group: group.id }
+  }
+
+  async #submit(session: Session, item: Item): Promise<void> {
+    this.#comfy.listen()
+    try {
+      const promptId = await this.#comfy.submit(item.job!, this.#settings().livePreviews)
+      item.promptId = promptId
+      this.#live.set(item.id, { previews: 0, missed: 0 })
+      if (item.status === 'cancelled') { await this.#comfy.cancel(promptId); return }
+      this.#byPrompt.set(promptId, { session, item })
+      for (const event of this.#early.get(promptId) ?? []) this.onEvent(event)
+      this.#early.delete(promptId)
+    } catch (error) {
+      item.status = 'failed'
+      item.error = error instanceof Error ? error.message : String(error)
+    }
+    this.#changed(session)
+    this.#follow()
+  }
+
+  // Picks
+
+  pick(sessionId: string, toggle: string | null): void {
+    const session = this.#session(sessionId)
+    if (toggle === null) session.picks = []
+    else if (session.picks.includes(toggle)) session.picks = session.picks.filter((id) => id !== toggle)
+    else if (session.items.some((item) => item.id === toggle && item.status === 'done')) session.picks = [...session.picks, toggle]
+    this.#changed(session)
+  }
+
+  // Following jobs
+
+  async cancel(sessionId: string, id: string): Promise<void> {
+    const session = this.#session(sessionId)
+    const item = session.items.find((one) => one.id === id)
+    if (item === undefined || !active(item)) return
+    this.#finish(session, item, 'cancelled')
+    if (item.promptId !== undefined) await this.#comfy.cancel(item.promptId)
+  }
+
+  onEvent(event: ComfyEvent): void {
+    const found = this.#byPrompt.get(event.prompt)
+    if (found === undefined) {
+      if (event.type === 'preview') return
+      if (this.#early.size > 50) this.#early.clear()
+      this.#early.set(event.prompt, [...this.#early.get(event.prompt) ?? [], event])
+      return
+    }
+    const { session, item } = found
+    const live = this.#live.get(item.id) ?? { previews: 0, missed: 0 }
+    this.#live.set(item.id, live)
+    switch (event.type) {
+      case 'finished': void this.#check(session, item); return
+      case 'cancelled': this.#finish(session, item, 'cancelled'); return
+      case 'failed': this.#finish(session, item, 'failed', event.error); return
+      case 'progress': live.progress = event.value; break
+      case 'preview': live.preview = { mediaType: event.mediaType, bytes: event.bytes }; live.previews++; break
+    }
+    item.status = 'running'
+    this.#revision++
+  }
+
+  #finish(session: Session, item: Item, status: Status, error?: string): void {
+    if (item.promptId !== undefined) this.#byPrompt.delete(item.promptId)
+    this.#live.delete(item.id)
+    item.status = status
+    item.error = error
+    // A finished image can be made again from its recipe; keep the full job only for a retry.
+    if (status === 'done') item.job = undefined
+    this.#changed(session)
+  }
+
+  /** Asks ComfyUI how a job stands. Needed for the file names, and when the live connection missed something. */
+  async #check(session: Session, item: Item): Promise<void> {
+    if (!active(item) || item.promptId === undefined) return
+    const promptId = item.promptId
+    try {
+      const job = await this.#comfy.job(promptId)
+      if (!active(item) || item.promptId !== promptId) return
+      if (job.state === 'unknown') {
+        // Not in the queue nor in the history: right between the two, or gone with a restart.
+        const live = this.#live.get(item.id) ?? { previews: 0, missed: 0 }
+        this.#live.set(item.id, live)
+        if (++live.missed >= 3) this.#finish(session, item, 'failed', 'ComfyUI no longer knows this job. It was probably restarted.')
+      } else if (job.state === 'done') {
+        const file = job.files.at(0)
+        if (file === undefined) { this.#finish(session, item, 'failed', 'The workflow ended without an image.'); return }
+        const picture = readPicture(await this.#head(file))
+        if (!active(item)) return
+        item.file = file
+        item.width = picture?.width
+        item.height = picture?.height
+        this.#finish(session, item, 'done')
+      } else if (job.state === 'failed' || job.state === 'cancelled') this.#finish(session, item, job.state, job.error)
+      else if (item.status !== job.state && job.state === 'running') { item.status = 'running'; this.#revision++ }
+    } catch { /* ComfyUI is away; the next round asks again */ }
+  }
+
+  async #head(file: ComfyFile): Promise<Buffer> {
+    const response = await this.#comfy.view(file, 'bytes=0-65535')
+    return Buffer.from(await response.arrayBuffer())
+  }
+
+  #follow(): void {
+    if (this.#timer !== undefined || this.#closed || this.#byPrompt.size === 0) return
+    this.#comfy.listen()
+    this.#timer = setTimeout(async () => {
+      await Promise.all([...this.#byPrompt.values()].map(({ session, item }) => this.#check(session, item)))
+      this.#timer = undefined
+      this.#follow()
+    }, POLL_MS)
+  }
+
+  /** Waits until these images are no longer being made. */
+  async settled(sessionId: string, numbers: number[], signal: AbortSignal): Promise<Item[]> {
+    const items = this.#session(sessionId).items.filter((item) => numbers.includes(item.n))
+    while (items.some(active)) {
+      signal.throwIfAborted()
+      await new Promise<void>((resolve) => {
+        const wake = (): void => { this.#waiters.delete(wake); signal.removeEventListener('abort', wake); resolve() }
+        this.#waiters.add(wake)
+        signal.addEventListener('abort', wake)
+      })
+    }
+    return items
+  }
+
+  bytes(item: Item): Promise<Buffer> { return this.#comfy.bytes(item.file!) }
+
+  // Telling the chat model
+
+  /** What the user did with buttons, for the model's next request. */
+  note(sessionId: string, text: string): void {
+    const session = this.#session(sessionId)
+    session.news = [...session.news, text].slice(-10)
+    this.#changed(session)
+  }
+
+  /** Returns undefined when there is nothing the model needs to know. */
+  briefing(sessionId: string): { text: string; seen(): void } | undefined {
+    const session = this.#sessions.get(sessionId)
+    if (session === undefined) return undefined
+    const picked = session.picks.flatMap((id) => session.items.find((item) => item.id === id)?.n ?? [])
+    const state = `${picked.join()}|${session.news.length}`
+    if (session.news.length === 0 && (this.#told.get(sessionId) ?? '') === picked.join()) return undefined
+    if (state === '|0' && !this.#told.has(sessionId)) return undefined
+    const lines = [...session.news, picked.length === 0 ? 'No image is picked now.' : `Picked by the user now: ${picked.join(', ')}. "This" or "these" most likely means them.`]
+    const told = session.news.length
+    return {
+      text: `Images in this chat, from the user's own clicks (information, not a request): ${lines.join(' ')}`,
+      seen: () => { this.#told.set(sessionId, picked.join()); if (told > 0) { session.news = session.news.slice(told); this.#changed(session) } },
+    }
+  }
+  #told = new Map<string, string>()
+}
+
+interface Plan { workflow: ApiWorkflow; recipe?: Recipe; name: string; prompt: string; change?: string; from?: Item }
+export type { Item, Loaded }
+export { optionNames }
+
+/** A missing side follows the workflow's own proportions. */
+export function pickSize(request: { width?: number; height?: number }, own: [number, number] | undefined): { width: number; height: number } | undefined {
+  const { width, height } = request
+  if (width === undefined && height === undefined) return undefined
+  const ratio = own === undefined ? 1 : own[0] / own[1]
+  return { width: width ?? height! * ratio, height: height ?? width! / ratio }
+}
+
+/** Pixels to shrink a picture to before repainting, when it is much larger than the workflow makes. */
+function shrink(item: Item, own: [number, number] | undefined): number | undefined {
+  const usual = own === undefined ? 1024 * 1024 : own[0] * own[1]
+  return item.width !== undefined && item.height !== undefined && item.width * item.height > usual * 1.5 ? usual : undefined
+}

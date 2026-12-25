@@ -1,0 +1,165 @@
+// The browser half talks to these addresses only; it never reaches ComfyUI itself.
+
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Context } from '@deepseek-ai/cordis'
+import type { Comfy } from './comfy.ts'
+import { service } from './dsh.ts'
+import { readPicture } from './files.ts'
+import type { Library } from './library.ts'
+import type { Studio } from './studio.ts'
+import { WorkflowError } from './workflow.ts'
+import { ID, ROUTE, type Action, type Connection } from '../wire.ts'
+
+export interface RouteContext { comfy: Comfy; studio: Studio; library: Library }
+
+const MAX_BODY = 40 * 1024 * 1024
+
+class Refused extends Error {
+  status: number
+  constructor(status: number, message: string) { super(message); this.status = status }
+}
+
+/** Used when DSH itself offers no check. A hostile page can point its own name at 127.0.0.1, but the Host header gives it away. */
+export function hostAllowed(header: string | undefined): boolean {
+  let host: string
+  try { host = new URL(`http://${header ?? ''}`).hostname } catch { return false }
+  return host.startsWith('[') || /^\d+(\.\d+){3}$/.test(host) || host === 'localhost' || host.endsWith('.localhost')
+}
+
+function guard(ctx: Context, req: IncomingMessage): void {
+  const connection = service<{ requestRejection?: (req: IncomingMessage) => number | undefined }>(ctx, 'connection')
+  const denied = typeof connection?.requestRejection === 'function' ? connection.requestRejection(req) : hostAllowed(req.headers.host) ? undefined : 403
+  if (denied !== undefined) throw new Refused(denied, 'Not allowed.')
+  if (req.headers['sec-fetch-site'] === 'cross-site') throw new Refused(403, 'Not allowed.')
+  // Forms on other sites cannot send this type, so no other page can press our buttons.
+  if (req.method === 'POST' && !String(req.headers['content-type']).startsWith('application/json')) throw new Refused(415, 'Send JSON.')
+}
+
+async function readBody(req: IncomingMessage): Promise<any> {
+  const parts: Buffer[] = []
+  let size = 0
+  for await (const part of req) {
+    size += (part as Buffer).length
+    if (size > MAX_BODY) throw new Refused(413, 'This is too large.')
+    parts.push(part as Buffer)
+  }
+  try { return JSON.parse(Buffer.concat(parts).toString('utf8')) } catch { throw new Refused(400, 'This is not JSON.') }
+}
+
+export async function handle(ctx: Context, { comfy, studio, library }: RouteContext, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const json = (body: unknown, status = 200): void => {
+    res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+    res.end(JSON.stringify(body))
+  }
+  try {
+    guard(ctx, req)
+    const url = new URL(req.url ?? '/', 'http://localhost')
+    const name = url.pathname.slice(ROUTE.length + 1)
+    const ask = (key: string): string => url.searchParams.get(key) ?? ''
+    await studio.ready
+    if (req.method === 'GET') {
+      switch (name) {
+        case 'session': {
+          const view = studio.view(ask('id'))
+          return json(String(view.revision) === ask('revision') ? { revision: view.revision } : view)
+        }
+        case 'image': return await sendImage(comfy, studio, url, res)
+        case 'workflows': return json(await library.list())
+        case 'workflow': return json(await library.detail(ask('id')))
+        default: throw new Refused(404, 'Unknown address.')
+      }
+    }
+    if (req.method !== 'POST') throw new Refused(405, 'Use GET or POST.')
+    const body = await readBody(req)
+    const session = String(body.session ?? '')
+    switch (name) {
+      case 'pick': studio.pick(session, typeof body.toggle === 'string' ? body.toggle : null); return json(studio.view(session))
+      case 'cancel': await studio.cancel(session, String(body.image)); return json(studio.view(session))
+      case 'act': await act(studio, session, body); return json(studio.view(session))
+      case 'connection': return json(await test(comfy, library))
+      case 'free': await comfy.freeMemory(); return json({})
+      case 'configure': await library.configure(String(body.id), body.setup ?? {}); return json(await library.detail(String(body.id)))
+      case 'import': return json({ id: await library.import(String(body.name ?? 'workflow'), body.workflow) })
+      case 'remove': await library.remove(String(body.id)); return json({})
+      default: throw new Refused(404, 'Unknown address.')
+    }
+  } catch (error) {
+    if (res.headersSent) { res.destroy(); return }
+    json({ error: error instanceof Error ? error.message : String(error) }, error instanceof Refused ? error.status : 422)
+  }
+}
+
+async function act(studio: Studio, session: string, action: Action): Promise<void> {
+  const picks = studio.view(session).picks
+  const numbers = (ids: string[]): string => studio.resolveIds(session, ids).join(', ')
+  switch (action.action) {
+    case 'upscale': {
+      const from = numbers(picks)
+      const { numbers: made } = await studio.upscale(session, picks)
+      return studio.note(session, `The user upscaled ${from} into ${made.join(', ')}.`)
+    }
+    case 'vary': {
+      const from = numbers(picks)
+      const { numbers: made } = await studio.vary(session, picks, action.strength === 'big' ? 'big' : 'small')
+      return studio.note(session, `The user asked for variations of ${from}: ${made.join(', ')}.`)
+    }
+    case 'edit': {
+      if (typeof action.change !== 'string' || action.change.trim() === '') throw new WorkflowError('Say what should change.')
+      const mask = typeof action.mask === 'string' ? Buffer.from(action.mask.replace(/^data:image\/png;base64,/, ''), 'base64') : undefined
+      if (mask !== undefined && readPicture(mask)?.mediaType !== 'image/png') throw new WorkflowError('The marked area could not be read.')
+      const from = numbers([action.image])
+      const { numbers: made } = await studio.edit(session, [{ source: action.image, change: action.change.trim(), mask }])
+      return studio.note(session, `The user edited ${from} into ${made.join(', ')} ("${action.change.trim().slice(0, 200)}"${mask === undefined ? '' : ', only in an area they marked'}).`)
+    }
+    case 'retry': return studio.retry(session, String(action.image))
+    default: throw new WorkflowError('Unknown action.')
+  }
+}
+
+async function test(comfy: Comfy, library: Library): Promise<Connection> {
+  try {
+    const { version, device } = await comfy.stats()
+    await comfy.info(true)
+    const workflows = (await library.list()).filter((item) => item.source === 'comfyui').length
+    return { ok: true, version, device, workflows }
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+async function sendImage(comfy: Comfy, studio: Studio, url: URL, res: ServerResponse): Promise<void> {
+  const image = studio.image(url.searchParams.get('id') ?? '')
+  if (image === undefined) throw new Refused(404, 'This image does not exist.')
+  const safe = { 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" }
+  if ('bytes' in image) {
+    res.writeHead(200, { ...safe, 'content-type': image.mediaType, 'cache-control': 'no-store' })
+    res.end(image.bytes)
+    return
+  }
+  const small = url.searchParams.has('small')
+  const response = await comfy.view(image.file, undefined, small ? 'webp;82' : undefined)
+  const bytes = Buffer.from(await response.arrayBuffer())
+  const picture = readPicture(bytes)
+  if (picture === undefined) throw new WorkflowError('ComfyUI sent something that is not a picture.')
+  const name = url.searchParams.get('download')
+  res.writeHead(200, {
+    ...safe, 'content-type': picture.mediaType, 'content-length': bytes.length,
+    // The address holds the image's own id, so the picture behind it never changes.
+    'cache-control': 'private, max-age=31536000, immutable',
+    ...(name === null ? {} : { 'content-disposition': `attachment; filename="${name.replace(/[^\w.-]/g, '_')}"` }),
+  })
+  res.end(bytes)
+}
+
+export function registerRoutes(ctx: Context, context: RouteContext): void {
+  const server = (ctx as unknown as { webServer: { register(route: unknown): () => void } }).webServer
+  ctx.effect(() => {
+    try {
+      return server.register({ kind: 'prefix', path: ROUTE, handler: (req: IncomingMessage, res: ServerResponse) => handle(ctx, context, req, res) })
+    } catch (error) {
+      if (!/duplicate/i.test(String(error))) throw error
+      console.warn(`[${ID}] an older copy of the plugin still answers. Restart DSH.`)
+      return () => {}
+    }
+  }, `${ID}: routes`)
+}

@@ -1,0 +1,56 @@
+// The bar on top of the message box while images are picked. The gallery
+// scrolls away as the chat goes on; the picks and their buttons do not.
+
+import { useState, type ReactNode } from 'react'
+import type { Action } from '../wire.ts'
+import { Icon } from './icons.tsx'
+import type { Translate } from './locales.ts'
+import { allImages, imageUrl, reveal, useChat } from './store.ts'
+
+export function Tray({ sessionId, t, open }: { sessionId: string; t: Translate; open(session: string, image: string): void }): ReactNode {
+  const { view, error, busy, chat } = useChat(sessionId)
+  const [choosing, setChoosing] = useState(false)
+  const images = allImages(view)
+  const picked = (view?.picks ?? []).flatMap((id) => images.find((image) => image.id === id) ?? [])
+  if (picked.length === 0 && error === undefined) return null
+  const run = (action: Action): void => {
+    setChoosing(false)
+    void chat.act(action).then(reveal)
+  }
+  return (
+    <div className="dcc dcc-tray" role="group" aria-label={t('pickedImages')}>
+      {error !== undefined && (
+        <div className="dcc-error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="dcc-btn" data-quiet aria-label={t('dismiss')} title={t('dismiss')} onClick={() => { chat.dismiss() }}><Icon name="close" /></button>
+        </div>
+      )}
+      {picked.length > 0 && (
+        <div className="dcc-row">
+          <div className="dcc-thumbs">
+            {picked.map((image) => (
+              <button key={image.id} type="button" className="dcc-thumb" aria-label={t('unpick', { n: image.n })} title={t('unpick', { n: image.n })} onClick={() => { void chat.pick(image.id) }}>
+                <img src={imageUrl(image, true)} alt="" /><span>{image.n}</span>
+              </button>
+            ))}
+          </div>
+          <span className="dcc-count">{t('picked', { n: picked.length })}</span>
+          {choosing ? (
+            <div className="dcc-actions">
+              <button type="button" className="dcc-btn" disabled={busy} onClick={() => { run({ action: 'vary', strength: 'small' }) }}>{t('small')}</button>
+              <button type="button" className="dcc-btn" disabled={busy} onClick={() => { run({ action: 'vary', strength: 'big' }) }}>{t('big')}</button>
+              <button type="button" className="dcc-btn" data-quiet aria-label={t('back')} title={t('back')} onClick={() => { setChoosing(false) }}><Icon name="back" /></button>
+            </div>
+          ) : (
+            <div className="dcc-actions" data-shrinks>
+              <button type="button" className="dcc-btn" disabled={busy} title={t('upscale')} aria-label={t('upscale')} onClick={() => { run({ action: 'upscale' }) }}><Icon name="upscale" /><span>{t('upscale')}</span></button>
+              <button type="button" className="dcc-btn" disabled={busy} title={t('variations')} aria-label={t('variations')} onClick={() => { setChoosing(true) }}><Icon name="vary" /><span>{t('variations')}</span></button>
+              <button type="button" className="dcc-btn" disabled={busy} title={t('edit')} aria-label={t('edit')} onClick={() => { open(sessionId, picked.at(-1)!.id) }}><Icon name="edit" /><span>{t('edit')}</span></button>
+              <button type="button" className="dcc-btn" data-quiet aria-label={t('clear')} title={t('clear')} onClick={() => { void chat.pick(null) }}><Icon name="close" /></button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,69 @@
+// A stand-in for ComfyUI: takes jobs, never draws, and answers as told.
+import { createServer, type IncomingMessage } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { readFileSync } from 'node:fs'
+import type { ApiWorkflow, ObjectInfo } from '../src/host/types.ts'
+
+export const objectInfo = JSON.parse(readFileSync(new URL('fixtures/object-info.json', import.meta.url), 'utf8')) as ObjectInfo
+
+/** The start of a PNG is all the plugin reads. */
+export function png(width: number, height: number): Buffer {
+  const bytes = Buffer.alloc(40)
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes)
+  bytes.writeUInt32BE(width, 16)
+  bytes.writeUInt32BE(height, 20)
+  return bytes
+}
+
+export interface FakeComfy {
+  url: string
+  jobs: { id: string; workflow: ApiWorkflow }[]
+  saved: Record<string, unknown>
+  history: Record<string, unknown>
+  requests: { path: string; headers: IncomingMessage['headers']; body: string }[]
+  /** Next answer to a new job, instead of taking it. */
+  refuse?: object
+  /** Answers only without the /api prefix, like very old versions. */
+  old?: boolean
+  finish(id: string): void
+  close(): Promise<void>
+}
+
+export async function fakeComfy(): Promise<FakeComfy> {
+  const server = createServer(async (req, res) => {
+    const parts: Buffer[] = []
+    for await (const part of req) parts.push(part as Buffer)
+    const body = Buffer.concat(parts).toString('latin1')
+    const send = (value: unknown, status = 200): void => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)) }
+    const url = new URL(req.url!, 'http://x')
+    if (url.pathname.startsWith('/api') === (fake.old === true)) return send({}, 404)
+    const path = url.pathname.replace(/^\/api/, '')
+    fake.requests.push({ path, headers: req.headers, body })
+    if (path === '/object_info') return send(objectInfo)
+    if (path === '/system_stats') return send({ system: { comfyui_version: '0.50.0' }, devices: [{ name: 'cuda:0 Test GPU : native' }] })
+    if (path === '/userdata') return Object.keys(fake.saved).length === 0 ? send({}, 404) : send(Object.keys(fake.saved))
+    if (path.startsWith('/userdata/')) {
+      const found = fake.saved[decodeURIComponent(path.slice(10)).replace('workflows/', '')]
+      return found === undefined ? send({}, 404) : send(found)
+    }
+    if (path === '/prompt') {
+      if (fake.refuse !== undefined) return send(fake.refuse, 400)
+      const id = `job-${fake.jobs.length + 1}`
+      fake.jobs.push({ id, workflow: JSON.parse(body).prompt })
+      return send({ prompt_id: id })
+    }
+    if (path.startsWith('/history/')) return send(fake.history)
+    if (path === '/queue') return send({ queue_running: [], queue_pending: fake.jobs.filter(({ id }) => fake.history[id] === undefined).map(({ id }, index) => [index, id]) })
+    if (path === '/view') { res.writeHead(200); res.end(png(512, 512)); return }
+    if (path.startsWith('/upload/')) return send({ name: 'stored.png', subfolder: 'dsh-comfy-chat', type: 'input' })
+    return send({})
+  })
+  await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done) })
+  const fake: FakeComfy = {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    jobs: [], saved: {}, history: {}, requests: [],
+    finish(id) { fake.history[id] = { status: { status_str: 'success' }, outputs: { 7: { images: [{ filename: `${id}.png`, subfolder: '', type: 'output' }] } } } },
+    close: () => new Promise((done) => { server.closeAllConnections(); server.close(() => { done() }) }),
+  }
+  return fake
+}
