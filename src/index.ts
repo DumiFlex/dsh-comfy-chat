@@ -7,6 +7,7 @@ import { service, type Attachments, type Credentials, type Tools } from './host/
 import { dataDir } from './host/files.ts'
 import { Library } from './host/library.ts'
 import { registerNotice } from './host/notice.ts'
+import { Previews } from './host/previews.ts'
 import { registerRoutes } from './host/routes.ts'
 import { Presets } from './host/presets.ts'
 import { Studio } from './host/studio.ts'
@@ -47,5 +48,5 @@ export function apply(ctx: Context, config?: Record<string, unknown>): void {
     ctx.effect(() => tools.register(tool), `${ID}: ${tool.name}`)
   }
   registerNotice(ctx, studio)
-  registerRoutes(ctx, { comfy, studio, library, presets })
+  registerRoutes(ctx, { comfy, studio, library, presets, previews: new Previews(comfy) })
 }

@@ -30,5 +30,7 @@
 - Arrow keys go from image to image, and the space bar picks.
 - Comfy Chat speaks all eight languages of DeepSeek Harness and follows its language setting: the images and their buttons, the edit panel, the settings page, its page under Plugins and the README.
 - **Images** in the left sidebar shows the finished images of all chats, day by day: search them, go back to their chat, download or delete them.
+- The pictures on this page and in the chat appear quickly, also in DSH's desktop app.
+- A short wish such as "make it evening" changes the newest image instead of making a new one.
 - The images of old chats are kept. Until now only the last 200 chats were.
 - With [Pixel Mascots](https://www.npmjs.com/package/dsh-pixel-mascots) installed, your mascots stand on the bar with the picked images instead of in front of it, and one of them paints a picture when yours are ready. They also get a beret, a camera and a palette cookie from this plugin. Needs a version of Pixel Mascots newer than 1.2.1, and changes nothing without it.

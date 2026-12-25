@@ -9,10 +9,11 @@ import { isRecord } from './graph.ts'
 import type { Library } from './library.ts'
 import type { Presets } from './presets.ts'
 import type { Studio } from './studio.ts'
+import { Previews } from './previews.ts'
 import { WorkflowError } from './workflow.ts'
 import { SIDES, ID, MAX_FILES, ROUTE, type Action, type Area, type Connection } from '../wire.ts'
 
-export interface RouteContext { presets: Presets; comfy: Comfy; studio: Studio; library: Library }
+export interface RouteContext { presets: Presets; comfy: Comfy; studio: Studio; library: Library; previews: Previews }
 
 const MAX_BODY = 40 * 1024 * 1024
 
@@ -48,7 +49,7 @@ async function readBody(req: IncomingMessage): Promise<any> {
   try { return JSON.parse(Buffer.concat(parts).toString('utf8')) } catch { throw new Refused(400, 'This is not JSON.') }
 }
 
-export async function handle(ctx: Context, { comfy, studio, library, presets }: RouteContext, req: IncomingMessage, res: ServerResponse): Promise<void> {
+export async function handle(ctx: Context, { comfy, studio, library, presets, previews }: RouteContext, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const json = (body: unknown, status = 200): void => {
     res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
     res.end(JSON.stringify(body))
@@ -67,7 +68,7 @@ export async function handle(ctx: Context, { comfy, studio, library, presets }: 
         }
         case 'shelf': return json(studio.shelf(ask('revision')))
         case 'finished': return json(studio.finished(ask('at')))
-        case 'image': return await sendImage(comfy, studio, url, res)
+        case 'image': return await sendImage(comfy, studio, previews, url, res)
         case 'images': return await sendImages(studio, ask('ids').split(',').filter(Boolean), res)
         case 'choices': return json(await studio.choices())
         case 'presets': await presets.ready; return json(presets.all)
@@ -234,8 +235,9 @@ async function sendImages(studio: Studio, ids: string[], res: ServerResponse): P
   res.end(body)
 }
 
-async function sendImage(comfy: Comfy, studio: Studio, url: URL, res: ServerResponse): Promise<void> {
-  const image = studio.image(url.searchParams.get('id') ?? '')
+async function sendImage(comfy: Comfy, studio: Studio, previews: Previews, url: URL, res: ServerResponse): Promise<void> {
+  const id = url.searchParams.get('id') ?? ''
+  const image = studio.image(id)
   if (image === undefined) throw new Refused(404, 'This image does not exist.')
   const safe = { 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" }
   if ('bytes' in image) {
@@ -243,9 +245,7 @@ async function sendImage(comfy: Comfy, studio: Studio, url: URL, res: ServerResp
     res.end(image.bytes)
     return
   }
-  const small = url.searchParams.has('small')
-  const response = await comfy.view(image.file, undefined, small ? 'webp;82' : undefined)
-  const bytes = Buffer.from(await response.arrayBuffer())
+  const bytes = url.searchParams.has('small') ? await previews.get(id, image.file) : await comfy.bytes(image.file)
   const picture = readPicture(bytes)
   if (picture === undefined) throw new WorkflowError('ComfyUI sent something that is not a picture.')
   res.writeHead(200, {
