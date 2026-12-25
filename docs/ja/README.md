@@ -68,7 +68,7 @@ Qwen Image Edit や FLUX Kontext などの編集用モデルは、自動の方�
 - Windows、DSH 0.3.0-rc.3、ComfyUI 0.49.0、実際の画像モデル、チャットのモデルは Claude：画像の生成、アップスケール、バリエーション、編集、範囲のマーク、複数モデルの比較、キャンセル、DSH の再起動。
 - Linux、DSH 0.3.0-rc.4、ComfyUI 0.50.0、両方のモデルは代用品：同じ内容と、[Wildcard Pipeline](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline) のサンプルワークフロー 2 つ。
 
-DSH のデスクトップアプリはまだテストしていません。
+Windows の DSH デスクトップアプリで、同じ実際のモデルを使って：画像の作成、アップスケール、バリエーション、編集、範囲の指定、設定ページ、Clean Paste での貼り付け、再読み込み。
 
 ## 開発
 

@@ -68,7 +68,7 @@ Dans le navigateur, toujours avec Clean Paste, Claude style et better sidebar ac
 - Sous Windows avec DSH 0.3.0-rc.3, ComfyUI 0.49.0, de vrais modèles d’images et Claude comme modèle du chat : créer, agrandir, varier et modifier des images, zones marquées, plusieurs modèles côte à côte, annulation et redémarrage de DSH.
 - Sous Linux avec DSH 0.3.0-rc.4, ComfyUI 0.50.0 et des remplaçants pour les deux modèles : la même chose, plus deux des workflows d’exemple de [Wildcard Pipeline](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline).
 
-L’application de bureau DSH n’a pas encore été testée.
+Dans l'app de bureau DSH sous Windows, avec les mêmes vrais modèles : créer, agrandir, varier et modifier des images, une zone marquée, la page des paramètres, un collage avec Clean Paste et le rechargement.
 
 ## Développement
 

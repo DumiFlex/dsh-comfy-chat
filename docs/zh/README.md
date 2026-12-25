@@ -68,7 +68,7 @@ Qwen Image Edit 或 FLUX Kontext 等编辑模型比自动方式更能遵循指�
 - Windows，DSH 0.3.0-rc.3，ComfyUI 0.49.0，真实图片模型，对话模型为 Claude：生成、放大、变体和编辑图片，标记区域，多个模型并排比较，取消，以及重启 DSH。
 - Linux，DSH 0.3.0-rc.4，ComfyUI 0.50.0，两种模型均用替身：内容相同，另有 [Wildcard Pipeline](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline) 的两个示例工作流。
 
-尚未测试 DSH 桌面应用。
+在 Windows 的 DSH 桌面应用中，使用同样的真实模型：生成、放大、变化和编辑图片，标记区域，设置页面，使用 Clean Paste 粘贴，以及重新加载。
 
 ## 开发
 
